@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import secrets
 import time
 from pathlib import Path
@@ -36,6 +37,7 @@ from src.config import load_blocklist, load_optional, load_token
 from src.dataset import APISource, CacheSource
 from src.images import CoverCache
 from src.recommender import Recommendation, Recommender
+from src.similar import similar_router
 from src.subject_store import SubjectStore
 
 logger = logging.getLogger("bgmlikes")
@@ -146,6 +148,31 @@ class SubjectOut(BaseModel):
     similar: list[SimilarOut] = []
 
 
+class BangumiCORS:
+    """Keep the authenticated widget's policy separate from public animation reads."""
+
+    public_path = re.compile(r"/(?:api/subject/[0-9]+(?:/similar)?|img/[0-9]+)")
+
+    def __init__(self, app):
+        self.public = CORSMiddleware(
+            app,
+            allow_origins=["https://bgm.tv", "https://bangumi.tv", "https://chii.in"],
+            allow_methods=["GET"],
+        )
+        self.widget = CORSMiddleware(
+            app,
+            allow_origins=["https://bgm.tv"],
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+            allow_headers=["Content-Type"],
+        )
+
+    async def __call__(self, scope, receive, send):
+        public = (scope["type"] == "http" and scope["method"] in ("GET", "OPTIONS")
+                  and self.public_path.fullmatch(scope["path"]))
+        await (self.public if public else self.widget)(scope, receive, send)
+
+
 def create_app() -> FastAPI:
     api = BangumiAPI(load_token())
     source = APISource(api)
@@ -213,16 +240,8 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="bgmlikes", version="0.1")
 
-    # CORS：只对 dailyanimation widget 的运行源 https://bgm.tv 放行（跨站复用站点登录同步
-    # 隐藏列表）。allow_credentials=True 不能配通配 origin；MV3 扩展有 host_permissions 绕过 CORS，
-    # 故这里只服务 widget 的 fetch。同源站点 /likes /daily 不受影响。
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["https://bgm.tv"],
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type"],
-    )
+    app.include_router(similar_router(recommender, DB_PATH))
+    app.add_middleware(BangumiCORS)
 
     @app.get("/v1/health")
     def health() -> dict:
@@ -592,7 +611,7 @@ def create_app() -> FastAPI:
         return Response(
             content=data,
             media_type=ctype,
-            headers={"Cache-Control": "public, max-age=86400"},
+            headers={"Cache-Control": "public, max-age=86400", "Vary": "Origin"},
         )
 
     @app.get("/api/subject/{subject_id}", response_model=SubjectOut)

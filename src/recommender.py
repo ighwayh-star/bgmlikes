@@ -517,6 +517,7 @@ class Recommender:
         # 转置缓存（浮窗相似动画用）：CSR.T → CSC 共享 data、近零拷贝。_A 构建后不可变，
         # 供 co-watch 余弦一次 matvec（_A_T @ col），避免每次重算转置。
         self._A_T = self._A.T
+        self._rating_norm = np.sqrt(np.asarray(self._A.multiply(self._A).sum(axis=0)).ravel())
 
         # 正向作品共现（rate >= 6）：构造二值稀疏矩阵，避免物化 item×item 全矩阵。
         positive = raw >= 6
@@ -676,7 +677,7 @@ class Recommender:
         col = np.asarray(self._A.getcol(i).todense()).ravel()  # (n_users,) 稠密，避免 CSR 列切
         raw = np.asarray(self._A_T @ col).ravel()  # (n_items,)
         # 列范数（按条目）：axis=0 对 items 维求和；axis=1 是每用户——会错。
-        col_norm = np.sqrt(np.asarray(self._A.multiply(self._A).sum(axis=0)).ravel())
+        col_norm = self._rating_norm
         co = np.zeros(n_items)
         if col_norm[i] > 1e-9:
             nz = col_norm > 1e-9
@@ -694,7 +695,7 @@ class Recommender:
         cand = np.flatnonzero(mask)
         if cand.size == 0:
             return []
-        top = cand[np.argpartition(-mixed[cand], min(k, cand.size))[:k]]
+        top = cand[np.argpartition(-mixed[cand], min(k, cand.size) - 1)[:k]]
         top = top[np.argsort(-mixed[top])]
         return [
             SimilarItem(
