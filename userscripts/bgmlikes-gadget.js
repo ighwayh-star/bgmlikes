@@ -39,19 +39,14 @@
       #bgmlikes-similar .bgmlikes-toggle { border: 0; border-radius: 14px; padding: 3px 10px; font: inherit; font-size: 12px; line-height: 1.5; color: inherit; background: rgba(128,128,128,.18); cursor: pointer; }
       #bgmlikes-similar .bgmlikes-toggle:hover { background: rgba(128,128,128,.3); }
       #bgmlikes-similar .bgmlikes-toggle:focus-visible { outline: 2px solid #19a0d8; outline-offset: 2px; }
-      #bgmlikes-similar .bgmlikes-content { margin-top: 12px; min-width: 0; container-type: inline-size; }
+      #bgmlikes-similar .bgmlikes-content { margin-top: 12px; min-width: 0; }
       #bgmlikes-similar .bgmlikes-content[hidden] { display: none !important; }
-      #bgmlikes-similar .bgmlikes-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px 12px; margin: 0; padding: 0; list-style: none; }
+      #bgmlikes-similar .bgmlikes-grid { display: grid; grid-auto-flow: column; grid-auto-columns: 85px; justify-content: start; gap: 15px; overflow-x: auto; margin: 0; padding: 4px 5px 6px; list-style: none; scrollbar-width: thin; }
       #bgmlikes-similar .bgmlikes-card { min-width: 0; margin: 0; padding: 0; list-style: none; }
-      #bgmlikes-similar .bgmlikes-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 5/7; overflow: hidden; border-radius: 3px; background: rgba(128,128,128,.15); font-size: 12px; }
+      #bgmlikes-similar .bgmlikes-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 3/4; overflow: hidden; border-radius: 7px; background: rgba(128,128,128,.15); font-size: 12px; }
       #bgmlikes-similar .bgmlikes-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
       #bgmlikes-similar .bgmlikes-name { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin-top: 5px; line-height: 1.4; min-height: 2.8em; overflow-wrap: anywhere; }
-      #bgmlikes-similar .bgmlikes-rating { display: block; margin-top: 4px; font-size: 12px; line-height: 1.5; opacity: .85; overflow-wrap: anywhere; }
-      #bgmlikes-similar .bgmlikes-more { display: block; margin: 12px auto 0; }
-      #bgmlikes-similar .bgmlikes-card[hidden] { display: none; }
-      @container (max-width: 530px) { #bgmlikes-similar .bgmlikes-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-      @container (max-width: 390px) { #bgmlikes-similar .bgmlikes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-      @media (max-width: 480px) { #bgmlikes-similar .bgmlikes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      #bgmlikes-similar .bgmlikes-rating { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 4px; font-size: 12px; line-height: 1.5; opacity: .85; overflow-wrap: anywhere; }
     `;
     document.head.append(style);
 
@@ -115,6 +110,8 @@
         }
         var list = document.createElement('ul');
         list.className = 'bgmlikes-grid';
+        list.tabIndex = 0;
+        list.setAttribute('aria-label', '相似动画，可左右滚动');
         var seen = new Set([Number(match[1])]);
         for (var item of data.similar.slice(0, 10)) {
           var id = Number(item.subject_id);
@@ -123,7 +120,6 @@
           var name = String(item.name || '未命名');
           var li = document.createElement('li');
           li.className = 'bgmlikes-card';
-          li.hidden = list.children.length >= 5;
           var coverLink = document.createElement('a');
           coverLink.href = `/subject/${id}`;
           coverLink.className = 'bgmlikes-cover';
@@ -150,6 +146,7 @@
             var label = document.createElement('span');
             label.className = 'bgmlikes-rating';
             label.textContent = details.join(' · ');
+            label.title = label.textContent;
             li.append(label);
           }
           list.append(li);
@@ -157,20 +154,6 @@
         if (!list.children.length) { status.textContent = '暂无相似动画。'; return; }
         status.remove();
         content.append(list);
-        if (list.children.length > 5) {
-          var more = document.createElement('button');
-          more.type = 'button';
-          more.className = 'bgmlikes-toggle bgmlikes-more';
-          more.textContent = '查看更多';
-          more.setAttribute('aria-expanded', 'false');
-          more.addEventListener('click', () => {
-            var expand = more.getAttribute('aria-expanded') === 'false';
-            for (var card of Array.from(list.children).slice(5)) card.hidden = !expand;
-            more.setAttribute('aria-expanded', String(expand));
-            more.textContent = expand ? '收起更多' : '查看更多';
-          });
-          content.append(more);
-        }
       }).catch(showError);
     }
 

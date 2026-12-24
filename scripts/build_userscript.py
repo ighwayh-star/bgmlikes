@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1] / "userscripts"
 HEADER = """// ==UserScript==
 // @name         bgmLikes 相似动画
 // @namespace    https://bgmhiway.asia/
-// @version      0.2.2
+// @version      0.2.4
 // @description  在 Bangumi 动画条目页显示相似动画和推荐理由
 // @match        https://bgm.tv/subject/*
 // @match        https://bangumi.tv/subject/*

@@ -1,6 +1,6 @@
 # bgmLikes 相似动画用户脚本
 
-版本 0.2.2。两个版本任选其一。「相似动画」显示在「角色介绍」下方，没有角色列表时显示在简介和收藏盒下方。默认展示 5 部作品，点「查看更多」最多展示 10 部。
+版本 0.2.4。两个版本任选其一。「相似动画」显示在「角色介绍」下方，没有角色列表时显示在简介和收藏盒下方。最多展示 10 部作品，超出宽度时可左右滚动。
 
 [安装浏览器用户脚本](https://raw.githubusercontent.com/ighwayh-star/bgmlikes/main/userscripts/bgmlikes-similar.user.js) · [查看站内组件源码](bgmlikes-gadget.js)
 

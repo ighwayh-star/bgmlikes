@@ -47,13 +47,19 @@ def check(browser, host, filename):
         expect(page.get_by_text("在 bgm.tv 查看本条目")).to_have_attribute("href", "https://bgm.tv/subject/1")
     page.get_by_text("重试").click(timeout=3000)
     cards = page.locator(".bgmlikes-card:visible")
-    expect(cards).to_have_count(5)
+    expect(cards).to_have_count(10)
+    def check_cover():
+        box = cards.first.locator(".bgmlikes-cover").bounding_box()
+        assert abs(box["width"] - 85) < 1
+        assert abs(box["height"] - box["width"] * 4 / 3) < 1
+
+    check_cover()
     expect(page.locator("#cast + #bgmlikes-similar + #native")).to_have_count(1)
     expect(cards.first).to_contain_text("校园 · 音乐")
     expect(cards.first).to_contain_text("暂无封面")
     assert cards.first.locator("a").first.get_attribute("href") == "/subject/2"
     assert cards.first.locator("a").first.evaluate("link => link.host") == host
-    page.get_by_text("查看更多").click()
+    expect(page.get_by_text("查看更多")).to_have_count(0)
     expect(cards).to_have_count(10)
     page.add_script_tag(content=script)
     expect(page.locator("#bgmlikes-similar")).to_have_count(1)
@@ -63,9 +69,14 @@ def check(browser, host, filename):
     page.set_viewport_size({"width": 360, "height": 720})
     page.add_style_tag(content="body { color: #eee; background: #222 }")
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    check_cover()
     assert cards.nth(1).bounding_box()["y"] == cards.first.bounding_box()["y"]
-    page.get_by_text("收起更多").click()
-    expect(cards).to_have_count(5)
+    row = page.locator(".bgmlikes-grid")
+    assert cards.last.bounding_box()["y"] == cards.first.bounding_box()["y"]
+    assert cards.nth(1).bounding_box()["x"] - cards.first.bounding_box()["x"] == 100
+    assert row.evaluate("el => { el.scrollLeft = el.scrollWidth; return el.scrollLeft > 0 }")
+    expect(cards.last).to_be_in_viewport()
+    expect(cards).to_have_count(10)
     assert not errors and len(calls) == 2, (errors, calls)
     headers = {"Access-Control-Allow-Origin": "*"}
     page.route("**/api/subject/1/similar", lambda route: route.fulfill(
