@@ -1,11 +1,16 @@
 # 密钥
 .env
 *.pem
+.codegraph/
+*.tgz
+巡礼档案-*.json
 
 # Python
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
+test-results/
 venv/
 
 # 数据（Archive dump、SQLite 库、爬取进度、封面图缓存 data/covers/）

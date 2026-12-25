@@ -1,0 +1,278 @@
+"""Public collection reads, shared Anitabi cache and private map overrides."""
+import gzip
+import json
+import sqlite3
+import threading
+import time
+from contextlib import closing, nullcontext
+from pathlib import Path
+from typing import Literal
+
+import httpx
+from fastapi import HTTPException, Query, Request
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
+
+from .bangumi_api import BangumiAPI
+from .config import load_optional
+from .atlas_personal import register_personal
+from .atlas_accounts import register_accounts
+
+WEB = Path(__file__).resolve().parents[1] / "web"
+TYPES = (2, 1, 4, 6)
+
+
+class Preference(BaseModel):
+    owner: int | None = None
+    action: Literal["auto", "include", "exclude"]
+    visible: bool
+
+
+class Landmarks:
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.next_request = 0
+        self.client = httpx.Client(base_url="https://api.anitabi.cn/bangumi/", timeout=8,
+                                   headers={"User-Agent": "bgmLikes/1.0 (https://bgmhiway.asia)"})
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS works(id INTEGER PRIMARY KEY, expires REAL, payload TEXT);
+                CREATE TABLE IF NOT EXISTS snapshot(id INTEGER PRIMARY KEY, version INTEGER, payload TEXT);
+                CREATE TABLE IF NOT EXISTS atlas_history(id INTEGER PRIMARY KEY, payload TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS prefs(uid INTEGER, sid INTEGER, action TEXT, visible INTEGER,
+                    PRIMARY KEY(uid,sid));
+            """)
+
+    def fetch(self, sid, route):
+        time.sleep(max(0, self.next_request - time.monotonic()))
+        self.next_request = time.monotonic() + .5
+        response = self.client.get(f"{sid}/{route}")
+        if response.status_code == 404 and route == "lite":
+            return None
+        return response.raise_for_status().json()
+
+    def local(self, ids, connection=None):
+        with (nullcontext(connection) if connection else closing(sqlite3.connect(self.path))) as db:
+            result = {}
+            for sid in ids:
+                row = db.execute("SELECT payload FROM snapshot WHERE id=?", (sid,)).fetchone()
+                # Keep supplemental IDs alongside a snapshot even after the HTTP TTL.
+                cached = db.execute("SELECT payload FROM works WHERE id=? AND (expires>? OR ?)",
+                                    (sid, time.time(), bool(row))).fetchone()
+                extra = json.loads(cached[0]) if cached else None
+                retired = set()
+                if extra:
+                    history = db.execute("SELECT payload FROM atlas_history WHERE id=?", (sid,)).fetchone()
+                    if history:
+                        retired = {p["id"] for p in json.loads(history[0])["points"]}
+                        extra["points"] = [p for p in extra["points"] if p.get("id") not in retired]
+                if row:
+                    work = json.loads(row[0])
+                    if extra:
+                        points = {p["id"]: p for p in work["points"]}
+                        for p in extra["points"]:
+                            if p.get("id") and p.get("geo"):
+                                points.setdefault(p["id"], p)
+                        work["points"] = list(points.values())
+                    result[sid] = work
+                elif extra and extra["points"]:
+                    result[sid] = extra
+            return result
+
+    def lookup(self, sid):
+        local = self.local([sid])
+        if sid in local:
+            return local[sid]
+        with closing(sqlite3.connect(self.path)) as db:
+            def cached():
+                return db.execute("SELECT expires,payload FROM works WHERE id=?", (sid,)).fetchone()
+
+            row = cached()
+            if row and row[0] > time.time():
+                return json.loads(row[1])
+            with self.lock:
+                row = cached()
+                if row and row[0] > time.time():
+                    return json.loads(row[1])
+                try:
+                    info = self.fetch(sid, "lite")
+                    result = None
+                    if info is not None:
+                        points = self.fetch(sid, "points/detail")
+                        if not isinstance(points, list):
+                            raise ValueError()
+                        result = dict(id=sid, title=info.get("cn") or info["title"],
+                                      city=info.get("city"), color=info.get("color"),
+                                      center=info.get("geo"), zoom=info.get("zoom"),
+                                      cover=info.get("cover"), points=points)
+                except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+                    self.next_request = time.monotonic() + 3
+                    if row and row[1] != "null":
+                        return json.loads(row[1])
+                    raise HTTPException(503, "巡礼服务暂不可用，请稍后重试")
+                with db:
+                    db.execute("REPLACE INTO works VALUES(?,?,?)",
+                               (sid, time.time() + 86400 * (7 if result else 14), json.dumps(result)))
+                return result
+
+
+def register_map(app, path, session, blocked):
+    cache = Landmarks(path)
+    private = path.with_suffix(".personal.db")
+    # Include manual additions and visibility overrides in the daily account backup.
+    with closing(sqlite3.connect(private)) as db, db:
+        db.execute("ATTACH DATABASE ? AS atlas", (str(path),))
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM main.sqlite_master WHERE name='prefs'").fetchone():
+            db.execute("""CREATE TABLE main.prefs(uid INTEGER, sid INTEGER, action TEXT,
+                          visible INTEGER, PRIMARY KEY(uid,sid))""")
+            db.execute("INSERT INTO main.prefs SELECT * FROM atlas.prefs")
+    session, legacy = register_accounts(app, private, session)
+    register_personal(app, private, session, blocked)
+    public = BangumiAPI("")  # Never expose private collections via the site token.
+
+    @app.get("/map")
+    def page():
+        return FileResponse(WEB / "map.html")
+
+    @app.get("/atlas")
+    def atlas_page():
+        return FileResponse(WEB / "atlas.html")
+
+    @app.get("/atlas-library.js")
+    def atlas_library():
+        return FileResponse(WEB / "atlas-library.js", media_type="text/javascript")
+
+    @app.get("/atlas-personal.js")
+    def atlas_personal():
+        return FileResponse(WEB / "atlas-personal.js", media_type="text/javascript")
+
+    @app.get("/atlas-google.js")
+    def atlas_google():
+        return FileResponse(WEB / "atlas-google.js", media_type="text/javascript")
+
+    @app.get("/v1/pilgrimage/map-config")
+    def map_config(response: Response):
+        # Only use the generic vault variable when explicitly designated for browser use.
+        key = load_optional("GOOGLE_MAPS_BROWSER_KEY")
+        if not key and load_optional("ATLAS_USE_GOOGLE_API_KEY") == "1":
+            key = load_optional("GOOGLE_API_KEY")
+        response.headers["Cache-Control"] = "no-store"
+        return {
+            "key": key,
+            "mapId": load_optional("GOOGLE_MAPS_MAP_ID"),
+            "minimalMapId": load_optional("GOOGLE_MAPS_MINIMAL_MAP_ID"),
+            "detailedMapId": load_optional("GOOGLE_MAPS_DETAILED_MAP_ID"),
+        }
+
+    atlas_lock = threading.Lock()
+    atlas_cache = {}
+
+    @app.get("/v1/pilgrimage/atlas")
+    def atlas(request: Request, full: bool = False):
+        # One compressed public dataset per database revision, no user preferences.
+        with atlas_lock:
+            stamp = path.stat().st_mtime_ns
+            if stamp not in atlas_cache:
+                atlas_cache.clear()
+                atlas_cache[stamp] = {}
+            if full not in atlas_cache[stamp]:
+                with closing(sqlite3.connect(path)) as db:
+                    db.execute("BEGIN")
+                    ids = [sid for sid, in db.execute(
+                        "SELECT id FROM snapshot UNION SELECT id FROM works WHERE payload!='null'"
+                    ) if sid not in blocked]
+                    data = list(cache.local(ids, db).values())
+                    history = [json.loads(raw) for sid, raw in db.execute(
+                        "SELECT id,payload FROM atlas_history") if sid not in blocked]
+                    version = db.execute("SELECT max(version) FROM snapshot").fetchone()[0]
+                payload = {"works": data, "history": history, "modified": version} if full else data
+                encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+                atlas_cache[stamp][full] = gzip.compress(encoded, compresslevel=3)
+            body = atlas_cache[stamp][full]
+        headers = {"Vary": "Accept-Encoding", "Cache-Control": "private, no-cache"}
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            headers["Content-Encoding"] = "gzip"
+        else:
+            body = gzip.decompress(body)
+        return Response(body, media_type="application/json", headers=headers)
+
+    @app.get("/v1/pilgrimage/me")
+    def me(request: Request, response: Response):
+        response.headers["Cache-Control"] = "private, no-store"
+        user = session(request)
+        if not user:
+            old = legacy(request)
+            return {"legacy": {"uid":old.user_id, "username":old.username}} if old else {}
+        with closing(sqlite3.connect(private)) as db:
+            row = db.execute("SELECT source FROM subscriptions WHERE uid=?", (user.user_id,)).fetchone()
+            rows = db.execute("SELECT sid,action,visible FROM prefs WHERE uid=?", (user.user_id,))
+            return dict(username=user.username, uid=user.user_id, accountId=user.id, source=row[0] if row else "",
+                        prefs={sid: dict(action=a, visible=bool(v)) for sid, a, v in rows})
+
+    @app.put("/v1/pilgrimage/preferences/{sid}")
+    def save(request: Request, sid: int, body: Preference):
+        user = session(request)
+        if not user:
+            raise HTTPException(401, "请重新登录")
+        if body.owner is not None and body.owner != user.user_id:
+            raise HTTPException(409, "账号已切换，请刷新页面")
+        if not 0 < sid < 2**31:
+            raise HTTPException(400)
+        with closing(sqlite3.connect(private)) as db, db:
+            db.execute("REPLACE INTO prefs VALUES(?,?,?,?)",
+                       (user.user_id, sid, body.action, body.visible))
+        return {"ok": True}
+
+    @app.get("/v1/pilgrimage/profile")
+    def profile(username: str = Query(pattern=r"^[a-zA-Z0-9_\-]{1,64}$")):
+        try:
+            # v0 treats a numeric path as a username even when a custom handle exists.
+            route = f"/user/{username}" if username.isdigit() else f"/v0/users/{username}"
+            result = public._request("GET", route, deadline=time.monotonic()+12)
+            return {"uid": int(result["id"]), "username": result["username"]}
+        except (httpx.HTTPError, RuntimeError, ValueError, KeyError):
+            raise HTTPException(502, "无法读取 Bangumi 用户，请检查用户名或 UID")
+
+    @app.get("/v1/pilgrimage/collections")
+    def collections(username: str = Query(pattern=r"^[a-zA-Z0-9_\-]{1,64}$"), kind: int = 2,
+                    details: bool = False):
+        if kind not in TYPES:
+            raise HTTPException(400)
+        try:
+            entries = public.fetch_collections(username, subject_type=kind, max_seconds=45)
+        except (httpx.HTTPError, RuntimeError, ValueError, KeyError):
+            raise HTTPException(502, "读取公开收藏失败，请检查用户名或稍后重试")
+        return [dict(subject_id=e.subject_id, subject_type=kind, state=e.state) if details else e.subject_id
+                for e in entries if e.subject_id not in blocked and
+                (e.state == "看过" or (kind == 2 and e.state == "在看"))]
+
+    @app.get("/v1/pilgrimage/search")
+    def search(q: str = Query(min_length=1, max_length=100)):
+        try:
+            items = public.search_subjects(q, subject_types=TYPES, deadline=time.monotonic()+15)["data"]
+        except (httpx.HTTPError, RuntimeError, ValueError, KeyError):
+            raise HTTPException(502, "Bangumi 搜索失败，可直接输入条目 ID")
+        return [dict(id=i["subject_id"], title=i["name_cn"] or i["name"], date=i["date"])
+                for i in items if i["subject_id"] not in blocked]
+
+    @app.get("/v1/pilgrimage/index")
+    def index():
+        with closing(sqlite3.connect(path)) as db:
+            version = db.execute("SELECT version FROM snapshot LIMIT 1").fetchone()
+            rows = db.execute("SELECT id FROM snapshot UNION SELECT id FROM works WHERE expires>? AND payload!='null'",
+                              (time.time(),))
+            return dict(version=version[0] if version else None, ids=[r[0] for r in rows if r[0] not in blocked])
+
+    @app.get("/v1/pilgrimage/local")
+    def local(ids: list[int] = Query()):
+        if len(ids) > 40 or any(not 0 < sid < 2**31 for sid in ids):
+            raise HTTPException(400)
+        return cache.local(dict.fromkeys(sid for sid in ids if sid not in blocked))
+
+    @app.get("/v1/pilgrimage/works/{sid}")
+    def work(sid: int):
+        if not 0 < sid < 2**31 or sid in blocked:
+            raise HTTPException(404)
+        return cache.lookup(sid)

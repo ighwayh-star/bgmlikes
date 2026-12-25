@@ -1,5 +1,17 @@
 # 部署到公网服务器
 
+## 巡礼账号和定时更新
+
+地图使用独立的用户名和密码。注册和重置时仅显示一次恢复码。服务器保存 Argon2id 密码哈希、恢复码摘要和有效期 30 天的会话摘要。其他站点模块的 OAuth 登录不授予巡礼档案访问权。只有仍有有效旧站会话且有旧档案的用户可以在注册时勾选一次性接续。公开收藏来源并非身份凭证。
+
+登录后打开 `/atlas`，个人档案通过 `/v1/pilgrimage/personal` 写入 `data/pilgrimage.personal.db`，以登录 UID 隔离。保存时校验版本，前台每 30 秒及窗口获得焦点时检查更新。游客数据不上传。不同站点迁移时在「我的 → 个人档案」导出 JSON，登录新站点后导入。档案包含想去、到访、笔记与行程，不含照片、浏览器设置和作品偏好。
+
+`bgmlikes-personal.timer` 每 5 分钟检查距上次成功已满 24 小时的订阅。首次导入 Bangumi 公开收藏后默认开启，可在个人档案关闭。每个账号保存一个来源，更换时替换自动导入的作品，保留手动偏好和巡礼档案。不回写 Bangumi。每天首次运行备份个人库到同机 `data/atlas-personal-backups/`，保留最近 14 份。旧版显示偏好首次启动时复制到个人库。迁移时应保留两个数据库并限制备份访问权限，恢复旧备份后清空 atlas_sessions 使旧会话失效。检查任务用 `journalctl -u bgmlikes-personal.service`。
+
+`make_services.sh` 会安装并启用 `bgmlikes-anitabi.timer`。任务按服务器本地时间每天 04:00 执行，错过后由 systemd 补跑。首次启动主服务并初始化 `data/pilgrimage.db` 后可执行 `systemctl start bgmlikes-anitabi.service` 立即检查。通过 `systemctl list-timers bgmlikes-anitabi.timer` 和 `journalctl -u bgmlikes-anitabi.service` 查看状态。
+
+部署时包含 `scripts/`，并保留已有 `data/pilgrimage.db` 的历史地标与偏好。全新库只会导入当时官网可见的数据，无法重建更早的历史 ID。详见[更新和备份说明](../docs/ANITABI_COVERAGE.md)。公开使用前应确认 Anitabi 数据和截图的使用条件。
+
 一键部署 bgmlikes 到东京 Ubuntu/Debian，启用 HTTPS + Bangumi OAuth 登录。
 
 ## 前提

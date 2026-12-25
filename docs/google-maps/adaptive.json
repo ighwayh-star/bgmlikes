@@ -1,0 +1,170 @@
+{
+  "variant": "light",
+  "styles": [
+    {
+      "id": "natural.land",
+      "geometry": {
+        "fillColor": "#eeebe7"
+      }
+    },
+    {
+      "id": "natural.water",
+      "geometry": {
+        "fillColor": "#9edcf0"
+      }
+    },
+    {
+      "id": "pointOfInterest.recreation.park",
+      "geometry": {
+        "fillColor": "#c3eaac"
+      },
+      "label": {
+        "visible": {
+          "z00": false,
+          "z13": true
+        }
+      }
+    },
+    {
+      "id": "infrastructure.building",
+      "geometry": {
+        "fillColor": "#e8e4de"
+      },
+      "label": {
+        "visible": {
+          "z00": false,
+          "z19": true
+        }
+      }
+    },
+    {
+      "id": "infrastructure.transitStation.busStation",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z17": true
+        }
+      }
+    },
+    {
+      "id": "infrastructure.transitStation.bicycleShare",
+      "label": {
+        "visible": false
+      }
+    },
+    {
+      "id": "pointOfInterest.service",
+      "label": {
+        "visible": false
+      }
+    },
+    {
+      "id": "pointOfInterest.lodging",
+      "label": {
+        "visible": false
+      }
+    },
+    {
+      "id": "pointOfInterest.emergency",
+      "label": {
+        "visible": false
+      }
+    },
+    {
+      "id": "pointOfInterest.other",
+      "label": {
+        "visible": false
+      }
+    },
+    {
+      "id": "pointOfInterest.other.school",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z15": true
+        }
+      }
+    },
+    {
+      "id": "pointOfInterest.other.placeOfWorship",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z14": true
+        }
+      }
+    },
+    {
+      "id": "pointOfInterest.other.bridge",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z14": true
+        }
+      }
+    },
+    {
+      "id": "pointOfInterest.other.library",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z16": true
+        }
+      }
+    },
+    {
+      "id": "pointOfInterest.foodAndDrink",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z19": true
+        }
+      }
+    },
+    {
+      "id": "pointOfInterest.retail",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z18": true
+        }
+      }
+    },
+    {
+      "id": "pointOfInterest.entertainment",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z16": true
+        }
+      }
+    },
+    {
+      "id": "pointOfInterest.entertainment.touristAttraction",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z13": true
+        }
+      }
+    },
+    {
+      "id": "pointOfInterest.landmark",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z13": true
+        }
+      }
+    },
+    {
+      "id": "pointOfInterest.recreation",
+      "label": {
+        "visible": {
+          "z00": false,
+          "z16": true
+        }
+      }
+    }
+  ]
+}

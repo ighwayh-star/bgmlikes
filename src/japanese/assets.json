@@ -1,0 +1,1377 @@
+{
+  "contents": {
+    "file": "contents.pdf",
+    "mime": "application/pdf",
+    "sha256": "f04b6b921010c0bafa65548fdae4d03611436ce393a1fbb5f2e47298dbf0796d"
+  },
+  "lesson1": {
+    "file": "lesson01.pdf",
+    "mime": "application/pdf",
+    "sha256": "22c0ee33b673a04b1699756c1a26859fc5fa7c713bf87543e21d69b3e7df9db0"
+  },
+  "lesson2": {
+    "file": "lesson02.pdf",
+    "mime": "application/pdf",
+    "sha256": "56ec305f4e57caac58f861c90c171a77551bc6a3211d16582c5b341701adc5a5"
+  },
+  "L1-01": {
+    "file": "L1-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0f4c05424432f55bf25ce1160bbd681db2f4849d631cc03456e1a9a3e303e76e"
+  },
+  "L1-02": {
+    "file": "L1-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "1d9f90c0b2b2e6df8d9efe29c7a17153edc7af30e42515e71a2bccc08645fd3c"
+  },
+  "L1-03": {
+    "file": "L1-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "02c147b8b2d5e77d6b1cf286782c433fb4e9eaf2c2e3ce8f9d8c754048f531aa"
+  },
+  "L1-04": {
+    "file": "L1-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f1e49cbfa93168b9fdb827f11da963d37eebd95235cb32e38de3c927033a5655"
+  },
+  "L1-05": {
+    "file": "L1-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "ac10dbe06591d6d98e84a8cb8431ed8b97f1d9e9af072a72908a097debc7751c"
+  },
+  "L1-06": {
+    "file": "L1-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a74d66f1bda8cd0f602ea2e146e947b07a47af4a72c0f49b6807ccce73d6d425"
+  },
+  "L1-07": {
+    "file": "L1-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "64fd25bb5a804eb2e25a48c3c3247662034fd792a21f2a1b0c6f8ea5b181dcae"
+  },
+  "L1-08": {
+    "file": "L1-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f0fabf10e8385a455d099ac38fa934c59432c048f91b5a8f4a1feec46bd98478"
+  },
+  "L1-09": {
+    "file": "L1-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "aa0e3f1c29cd1ccbd68aaa106161da6d7054e5de67e4dbc23463296efe0158b6"
+  },
+  "L1-10": {
+    "file": "L1-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f7660d2b6dd347212839bb108f0ba72e4b0ba9827c3b2dc8d488fc16ac445215"
+  },
+  "L1-11": {
+    "file": "L1-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a98fb970fecf81654064d84f45225b6010786885e853a3b379b4288dbe260490"
+  },
+  "L1-12": {
+    "file": "L1-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "618c66815633ad643db750cf36ad67ac1226408913f4c798ca76e649f0981c88"
+  },
+  "L1-13": {
+    "file": "L1-13.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "66d0d3b2764084d2c78863b3593f5968188a92c6f98800b3f9bf261c9acbf5c4"
+  },
+  "lesson3": {
+    "file": "lesson03.pdf",
+    "mime": "application/pdf",
+    "sha256": "91257f0fcf5a1a0ef1897559ff87ed1826c3707f7b9f842e198f10035fc0e50d"
+  },
+  "L2-01": {
+    "file": "L2-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "782198e23b78c7d90033dd04dbb1530b0ea6b2af87c750b0434dfa2c8e558f3b"
+  },
+  "L2-02": {
+    "file": "L2-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "873f7461d78d7010a3bca5601ff8439dbd06b719f3dd5a349fc7f05822b7a134"
+  },
+  "L2-03": {
+    "file": "L2-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c807507456cfba5c6433529b7427218f64fad1132946b5209665bbc49c135778"
+  },
+  "L2-04": {
+    "file": "L2-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "5135b972aea7f22c06e35698ad849c405d6bf07384526b7ff1e7b8c5329b8fcb"
+  },
+  "L2-05": {
+    "file": "L2-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "dc1e4a63e3dfd80639481884933dede84187fd2843174886da1bb2842a99c944"
+  },
+  "L2-06": {
+    "file": "L2-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "bdb596aadc301417cfb0bac5f0e842a5257dbecd6cee02b10461872560bff8b1"
+  },
+  "L2-07": {
+    "file": "L2-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "9dda3ee25216639c7a4438882bf4a72cd94d2d86d281f934f066948f5fb25738"
+  },
+  "L2-08": {
+    "file": "L2-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d4498b3230835b213d199d18b55d52ef31d88912d05ef756fdc76f6cbcfdbb8b"
+  },
+  "L2-09": {
+    "file": "L2-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0f8ca74efb154563799dada53d0c784b77b5ca445c593f3b95c11539e9c8fbfe"
+  },
+  "L2-10": {
+    "file": "L2-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "2e80809d721bdf7dc0fbf9964b21d6f2dd1b38f529dcafaec33a029c3b5e740c"
+  },
+  "L2-11": {
+    "file": "L2-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "609b8bda2c2ecd6231a9e81e06d127e7d838d29ad2633c9adf2d54c97cbebc8b"
+  },
+  "L2-12": {
+    "file": "L2-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "6500150883b5901e4991f973e51e2c53184fd018336f5d43ceda0487559db2a4"
+  },
+  "lesson4": {
+    "file": "lesson04.pdf",
+    "mime": "application/pdf",
+    "sha256": "98b0c152ee3db6e41edd9fd939660f64f6810f3cd172a2e5084a40f32b69201b"
+  },
+  "L3-01": {
+    "file": "L3-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "6680ceba69ffdb4be156585409b6076dd6e8ca2839a2c839b7440abc5a8ee07e"
+  },
+  "L3-02": {
+    "file": "L3-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d94fa9393b0ee01db83338115b7bfac9baa49114e194c16822bf54422a7bba16"
+  },
+  "L3-03": {
+    "file": "L3-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "4d3364b9fd7a4eb081542f87b07f5e1b14caba6d1452981f078a9d104e8e5916"
+  },
+  "L3-04": {
+    "file": "L3-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "9874bcc35f45fc229436e2be4c584113e5260f86cae822cc9b28906e62393ba5"
+  },
+  "L3-05": {
+    "file": "L3-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a9426283de1babba717e352240af7fe1cb1a8ef93cb9a8ecc76b69f8a2f5116f"
+  },
+  "L3-06": {
+    "file": "L3-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "4e4cb82f622cc41dcde9d600e1d714d5622648bc278ab7f1e39c8fc8a11c1ec5"
+  },
+  "L3-07": {
+    "file": "L3-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c0ed2b6cbe7889e644db616aa7c939ecaca6812bb353bcc8957567d6459943a9"
+  },
+  "L3-08": {
+    "file": "L3-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "cc5830bae4d4873f1517e3a31df6d018e511a053c7d8dcd3fc5d1183bf33b7d3"
+  },
+  "L3-09": {
+    "file": "L3-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "553325e903a8d4ac62a31c96dd1051976158ac8ef49fdfa6c919ea33f576a50c"
+  },
+  "L3-10": {
+    "file": "L3-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "51967ed5d757145b6a967291e490267603c93c594dfe169f98562ab0db000eba"
+  },
+  "lesson5": {
+    "file": "lesson05.pdf",
+    "mime": "application/pdf",
+    "sha256": "88d44de9e763ee4634de8782ff8ea8d161cde1dc2f2d3bd2f6917841107e0efd"
+  },
+  "L5-01": {
+    "file": "L5-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a1c1cf233bb15dfcb140830fedbfba675f54789849ebe9bab04148b369b2b956"
+  },
+  "L5-02": {
+    "file": "L5-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0d6aab81c52cb0f8cf5862d89c87727e091dd5999345a7d036203dea4465e5b2"
+  },
+  "L5-03": {
+    "file": "L5-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c652e7abe605c72995675a1f99fe6d619003ba3a04b4a44b2fc6ccb8f9d8c52c"
+  },
+  "L5-04": {
+    "file": "L5-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "52b3feca5b9aaae9e131986b61064d10c667625e98667ee7b1b709b6eed5def6"
+  },
+  "L5-05": {
+    "file": "L5-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "afe9ed8afd2580e7bd080dd531087556a859a5d48c5a09ce5b4b1945a02283d6"
+  },
+  "L5-06": {
+    "file": "L5-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "245a06a68de15950e205708bb4b0699fc34995a986a56c9b65121a230cd4a90b"
+  },
+  "L5-07": {
+    "file": "L5-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "575c1ff4df208b23d2eb61bc6c31f3e9d0445b9a0c3275d5a2b27957a81b7dd4"
+  },
+  "L5-08": {
+    "file": "L5-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "de89de597484fc2003367d59cc35acc832721564ac6f92b1b69f787a78453cb9"
+  },
+  "L5-09": {
+    "file": "L5-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "294b4641f1b3c98c405df8fcc0a7d211fe08414f37cc1b0c9d9032cb03dc386f"
+  },
+  "L5-10": {
+    "file": "L5-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "9e4d78e8d2cd87446645856a3147aacea615e4d931e07acb9ee71c62d933e4dc"
+  },
+  "L5-11": {
+    "file": "L5-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "41bab193660479d3b03521c6e5ad144d44fd4c929cf34f4ecfda5f227118a801"
+  },
+  "L4-01": {
+    "file": "L4-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "9c6b15a4b4c8a584177061c95a61f617dcf25bdd376055096c4a57d813b726c5"
+  },
+  "L4-02": {
+    "file": "L4-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c81c92a80b8c90b6d0a598f774c785063c0db230ab739da1be08234aaf6c2637"
+  },
+  "L4-03": {
+    "file": "L4-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "9c831c23d2da6796102c991a64fa3c8a580d4d5924e8bc3a17d4a3042775da5c"
+  },
+  "L4-04": {
+    "file": "L4-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a3594542c954a5b6709e0264673810b0724384da0c057763799ff40c90237803"
+  },
+  "L4-05": {
+    "file": "L4-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "50bd94092ad6460e89206239386b17a60b1b52abf3339c753b67adf753ab1a8d"
+  },
+  "L4-06": {
+    "file": "L4-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "9ceea3f8f453d116643d18e517b470454210bbc999444c81e44c1f9732863853"
+  },
+  "L4-07": {
+    "file": "L4-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d070147268da422292a047ae7fda5e5977291c241771792257d90ae8ff73b97e"
+  },
+  "L4-08": {
+    "file": "L4-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "928e7af34a16f9e531426c5f977b5aab01903e4e29aca73690f5405a37d7e03c"
+  },
+  "L4-09": {
+    "file": "L4-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "3d399cc37623250fe75d6f35fe7a67cb7c06d6eb40eaa076885f61784cb7e21f"
+  },
+  "L4-10": {
+    "file": "L4-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a8c6e611d98e7448b5a81f0d0a4f70037afe718539e840fb9d33eb43ea6a3c4e"
+  },
+  "L4-11": {
+    "file": "L4-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "95460ace44cbed39fb451fb7ba842265036a24cd01cf1c3ef654c4f3d5102777"
+  },
+  "L4-12": {
+    "file": "L4-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "3aba0b2bd263bc629c0bd84b56ea6bca59e7ef6b06a17e7c48d8dc359bfa85ea"
+  },
+  "L4-13": {
+    "file": "L4-13.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "3b3ed7952c09b5c0ecc116b2cffaaac9df8a5f01a29db45a7f6eb64fb13fbede"
+  },
+  "L4-14": {
+    "file": "L4-14.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "cfaf3165803abb1562ba99bab9515c53b1369658325940a811c83504352cf588"
+  },
+  "L4-15": {
+    "file": "L4-15.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "e792539e5635bec7386cd51ca0d40d898c48933132bf35bacb526947eb156f19"
+  },
+  "L4-16": {
+    "file": "L4-16.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "b510473401253bff09d045fe3b62a851f1fc360730568d06cf3f57773d40623e"
+  },
+  "L4-17": {
+    "file": "L4-17.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "7acec6e5d9d46ec8b6028c231b722f13e3905b65a1b00aa380d4b5aca98a1da5"
+  },
+  "L4-18": {
+    "file": "L4-18.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "827c541ea73bbfa67ec7dada3ce10fe4d542b50595e3806497dfaf76b28595ce"
+  },
+  "L4-19": {
+    "file": "L4-19.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0d2c149279336aa9fe22eee2f88a916df53686ab2daa181d11ba91820fec756d"
+  },
+  "L4-20": {
+    "file": "L4-20.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "87d8461814ed7adb178283075837ef2467ed27dcf302bb4a6d2762cea8b63c15"
+  },
+  "L4-21": {
+    "file": "L4-21.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "feca67123aae39a7242205aff33f58fc2627a5005f9d9c5c95c8b18f1b66ad0b"
+  },
+  "L4-22": {
+    "file": "L4-22.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "9326ca2aa1820b778126323822dcbebee53b5db5902e81beb942bf47d588056c"
+  },
+  "L4-23": {
+    "file": "L4-23.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "771e0d866f26df943c6af92052be582c58bed612ca8141e0f13daceba1cf8470"
+  },
+  "lesson6": {
+    "file": "lesson06.pdf",
+    "mime": "application/pdf",
+    "sha256": "8a09b3efc00df20c4f2e9660bd17a3c7b427c5c4b14465fdf7af7d1e18e32a85"
+  },
+  "lesson7": {
+    "file": "lesson07.pdf",
+    "mime": "application/pdf",
+    "sha256": "e312072419d844bf37d1a83d9b034a3c9f30674fdd521012b86cb4a8106a4048"
+  },
+  "L6-01": {
+    "file": "L6-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "54f789173df9fe627a346251a59c9adb514c44dc345ff1d0c865d7308cd98a76"
+  },
+  "L6-02": {
+    "file": "L6-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "68a6ce14b1381e8c997ca881d913c59e92ebc323f52234acdcb5543bcc8474f7"
+  },
+  "L6-03": {
+    "file": "L6-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "108fae32713723aeabd16d285c0803f77f1db3680e36985ec513711de720708a"
+  },
+  "L6-04": {
+    "file": "L6-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "3211c8a87b39f5d0a5404422c3007f047d78a44a8a68c67c0a16ea4e4e9860fc"
+  },
+  "L6-05": {
+    "file": "L6-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "571f8171864e9d37d1297e14c6c4bd5a20c4bd7a9f3c97f8f11ebff40f0baabc"
+  },
+  "L6-06": {
+    "file": "L6-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "e23eb39d99c161a64092c2f02337fbcebc71d3d0e01b8cd5f485557768432215"
+  },
+  "L6-07": {
+    "file": "L6-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "37ebf831e407e95eac47f3286c404a0ea396e089c804863cc3a395f213519acf"
+  },
+  "L6-08": {
+    "file": "L6-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a1071d1fd461a0e31c0c267e6068a31d59a19363736104218625c13993e6cf5c"
+  },
+  "L6-09": {
+    "file": "L6-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "5d20031f4d424845ca33d84859b445b39941154b0395ab3a22ad2fb9339fb5ff"
+  },
+  "L6-10": {
+    "file": "L6-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "046e72f34324c53467034e8f77df4f14995f1764ad1d43a7c2db93e5b03329a7"
+  },
+  "L6-11": {
+    "file": "L6-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "242fdbd986c71c0fc6050cc9e4a227fa1ed791a9e6ded0eeb95873bb5c09a71d"
+  },
+  "L6-12": {
+    "file": "L6-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "637eae7e5999735529b8b76423b251ac1e4d1a58a8b38d5ed11413bd1c3fc211"
+  },
+  "lesson8": {
+    "file": "lesson08.pdf",
+    "mime": "application/pdf",
+    "sha256": "ad31032db9c9ecfa92d989e946bf46bcf9569a65ba650a91b42ad8fe83a40a51"
+  },
+  "L7-01": {
+    "file": "L7-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "688648da5c669a4f92b664f8d9f5451e302763344afd9b7a64e78cd846f61682"
+  },
+  "L7-02": {
+    "file": "L7-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "69efd0f5f414373001a0687acbccd27f97bd8efabe77bb96fdb7bf69494b9985"
+  },
+  "L7-03": {
+    "file": "L7-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "4ad4808892f73804a103bbbc1c71b637ef3568bfccb440b1ae9833ffb4be66b6"
+  },
+  "L7-04": {
+    "file": "L7-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c479940e9c93ccdd222c5b2879313093286d20c59859f224b7c0915d370d0e53"
+  },
+  "L7-05": {
+    "file": "L7-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a0eba474e624bf2b69cb7a84952c23fe91429dddd80206c92903364ed8ac9a27"
+  },
+  "L7-06": {
+    "file": "L7-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "033de457854d8178b1c0d3ca0ef07e4149fa95f89c94fa54e756fccdb84e4111"
+  },
+  "L7-07": {
+    "file": "L7-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f99ca4881600ae8ae44f621d6530232eaed7f7622e009c64e83600b8d1f00854"
+  },
+  "L7-08": {
+    "file": "L7-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "2b59445c7ff86c3a1ec391a6768d91d3a11d612a9bcecc40a0ac2cdf8832e2d2"
+  },
+  "L7-09": {
+    "file": "L7-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "008eee3eca59448ae304bc1c05110235442d83d0e402223590c9560ab55dd923"
+  },
+  "L7-10": {
+    "file": "L7-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "60e0ad00116eae7836e0b8d9d860ff2e4bff05d09394fd7e674a2c9a581f5a6c"
+  },
+  "lesson9": {
+    "file": "lesson09.pdf",
+    "mime": "application/pdf",
+    "sha256": "5100103517af833ab56d5b2197559dc1d9fb4b3e018d9e090576c54708a33f2c"
+  },
+  "L8-01": {
+    "file": "L8-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "223577258c3283e12230ba347e4cea0882111636d21c067fe7005efb54aaf94c"
+  },
+  "L8-02": {
+    "file": "L8-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "fb77ebce67e41a74f5295b7fec2bffd37e8ad87a72119a9b54a8638bdc3dc4fd"
+  },
+  "L8-03": {
+    "file": "L8-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d5bb896429c42a638524e439024cf740ba109df121319541a41d12185e57affb"
+  },
+  "L8-04": {
+    "file": "L8-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "5fc3e9df4c2fadcaa49a831b8af813afabda041de97d04c1d1f979147bcfef34"
+  },
+  "L8-05": {
+    "file": "L8-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0de7a190a21672ca21bdf6242bd1aa3c5abe5cf60e40f9fd297926d87659ace1"
+  },
+  "L8-06": {
+    "file": "L8-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "8f6b0af88023f5082f35284901e0f24e551948c91436ad535f475bbc4fff75d8"
+  },
+  "L8-07": {
+    "file": "L8-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "4e01be599589a0b95287329156ee47f79cf0fe3dc295f39044a8863d50cfafef"
+  },
+  "L8-08": {
+    "file": "L8-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "8370f2ce6f23fe5d63156920b4a2b6fbbe44a0f47bdecbe48543d11efe23022b"
+  },
+  "L8-09": {
+    "file": "L8-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0fd7d802315aa251cab5836be52edae3cf1e2c48f9ee7eaa3088fd2e284b51ed"
+  },
+  "L8-10": {
+    "file": "L8-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "37a936943d0da7f4a3c995980a00b83f1697edb944ec9bb1565b0b6d5dad4213"
+  },
+  "L8-11": {
+    "file": "L8-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "1dfa3b04c611f5df1bbae90b8febc81597fa613dbf0aeee2411d90a68ccce46c"
+  },
+  "L8-12": {
+    "file": "L8-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d47c6575599a2a8f9d0ce01c1e346dc7d55373d07de1fa9d9a4499584c7420c2"
+  },
+  "lesson10": {
+    "file": "lesson10.pdf",
+    "mime": "application/pdf",
+    "sha256": "c31f17842ea3466d47892c0dd42f74671957baece5081c943c9b31c4db43afb1"
+  },
+  "L10-01": {
+    "file": "L10-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "92044ec990e819279f2e209271d7f404f89b01cd7da8b01b465a4a8c0f760620"
+  },
+  "L10-02": {
+    "file": "L10-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "8854671d71790148b2d23c282bd9bf1df8a7efb979c076bb8bdfff9b42c2b8e6"
+  },
+  "L10-03": {
+    "file": "L10-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c5b09e00d116af5eab515ac885c4ec00ac556ce7663d00bb4644c9de48e73dc4"
+  },
+  "L10-04": {
+    "file": "L10-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f462d13b7b64d63b44be325db5820e14c7d7fa30b843886eb74961a505a1fda1"
+  },
+  "L10-05": {
+    "file": "L10-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0390ac020f4eee2358b88f4f402e8143979a91d38cd3f5ad7a87cf1e627f815b"
+  },
+  "L10-06": {
+    "file": "L10-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "56bedf3b5837679fb330421732237736380e5881df0b6e2aad2b7e2c0ddd3a21"
+  },
+  "L10-07": {
+    "file": "L10-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "bca8d7a94bd9381ba2a2291108aff71e38f8b12d031b27c8e2076d7c5b85a97b"
+  },
+  "L10-08": {
+    "file": "L10-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "2ccebec49a5fd6a9c867da815aa02d161a3262cf50fce7ac587059091c3632e2"
+  },
+  "L10-09": {
+    "file": "L10-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "7362220a91f2af9c7c8efdb22c96b1239a5e59717f87061a96655a2b2d21f42d"
+  },
+  "lesson11": {
+    "file": "lesson11.pdf",
+    "mime": "application/pdf",
+    "sha256": "b6d6de1ccdd6bebd23ea80427b41be689c68dcc60c5df366a45c289eee5009cb"
+  },
+  "L11-01": {
+    "file": "L11-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "8c7e12c115c6aeb444316b2e7b9969f08bee543c3ebd7a4102bda7b3baad0fee"
+  },
+  "L11-02": {
+    "file": "L11-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "4043c7c7b476c021f766e8fea620398ecc823a28ecb966aa37281527e42750f1"
+  },
+  "L11-03": {
+    "file": "L11-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f0302aa118665188befc046ec7631801432bd2587714f5db064a64c7ec456ff3"
+  },
+  "L11-04": {
+    "file": "L11-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "cea85917fe4ca4bb68889a8187236a37bcc2f69386d61c65663cf0c2e7e64185"
+  },
+  "L11-05": {
+    "file": "L11-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "4ab24e4191bd8aa7f4074f0b72402d4d85440dc35710d2f82afce172dc2963bd"
+  },
+  "L11-06": {
+    "file": "L11-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c2d2a367cb37e502dbfd26a6b0edc1ed72ee8b496c655ebc971cffedbd993170"
+  },
+  "L11-07": {
+    "file": "L11-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "35ef33b0cc55177f2d9076bedd1434c4842b9fb8d867d55db98b6cecc095fed1"
+  },
+  "L11-08": {
+    "file": "L11-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "4380baa57f8e75dc555461aecc15e58c55e67fd1b64ca88cba3a0d7b3f188cde"
+  },
+  "L11-09": {
+    "file": "L11-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "2fb509807d6ad996b75d4ed5469314cfea7c80a4e59b756aebd9986e06eb49d3"
+  },
+  "L11-10": {
+    "file": "L11-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a87492a9e95e95406e8199dbdbf109320404fedc39ad284b6135e87eb5228912"
+  },
+  "lesson12": {
+    "file": "lesson12.pdf",
+    "mime": "application/pdf",
+    "sha256": "990bb33729541b3b55843527ef0dfbc0d6cefe5d5c241f8eabe1520fd233f1ee"
+  },
+  "L12-01": {
+    "file": "L12-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d5d59893e9f615f8efa68ebad7e2c6fe3c3ce0608377af1604f04d35dfd6da45"
+  },
+  "L12-02": {
+    "file": "L12-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "8c2bdc00037f8f352076d147e21b1ebeadd8e6ef955928512806d0088d6f4e2c"
+  },
+  "L12-03": {
+    "file": "L12-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a158106f384968cbdda95bc8978da6e861c33ff0c892735fc4e0163f5b06b806"
+  },
+  "L12-04": {
+    "file": "L12-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "66c1af6b8a46cf4a4f8feea363d016d07ba43f6d130df43f9784e7551592e476"
+  },
+  "L12-05": {
+    "file": "L12-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "2c6df2e667f089b28007352bf5350081c9a971cdd4f5c8244e31683b0e28c681"
+  },
+  "L12-06": {
+    "file": "L12-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "53118b46185a601dbf7ffb844b74e981deaaf2c82cf32699086d628b3c17bcf6"
+  },
+  "L12-07": {
+    "file": "L12-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0d566f7e6e5eae4103dbe156a9988f80507b6044801d153573a076e27af3b26b"
+  },
+  "L12-08": {
+    "file": "L12-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c62142e1e78cf4d3f178d11659a29a73b4221657de7b45a03eea6d5fa256170b"
+  },
+  "L12-09": {
+    "file": "L12-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d7d4003404cb486fcefc4ca17bdb73b8d0fcd6d9cae0ff551cde858aca59cbd8"
+  },
+  "L12-10": {
+    "file": "L12-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "06cf422755bdb9118a556c146d8b33fba9f8f4c2c39cbb2cd49d46f1da97b102"
+  },
+  "L12-11": {
+    "file": "L12-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "b4c1e3a516bd5e1d7615eeb766c0a01090e4275208790b23728c724b5c5beb7f"
+  },
+  "L12-12": {
+    "file": "L12-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a4deeec53d118d2643427a9a5ffb1785e42f2b8c4143d96deec7f34f56ec5048"
+  },
+  "L12-13": {
+    "file": "L12-13.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f6186cde40f7eddde9edc668371a39ce34ce4aea1974e476c35d3359dd6650a8"
+  },
+  "L12-14": {
+    "file": "L12-14.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "57324212b7fe1903d903df066908f40fbaa8dc512c98eff2be2072b37e07f4a9"
+  },
+  "L12-15": {
+    "file": "L12-15.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "2269b8349303536d718bb91be63b38a16dcfc238fe31699a6de99eae7227c283"
+  },
+  "L12-16": {
+    "file": "L12-16.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "9b2df410dcdd613a0526d67a3247911daefa6b1db2c6290472e4a08db4e2bdf6"
+  },
+  "L12-17": {
+    "file": "L12-17.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "6ecfba7e9d57918cb0683de586991fe225db86460d307e04dfb5feaa51ede795"
+  },
+  "L12-18": {
+    "file": "L12-18.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "906ac8688b8826c6c9a8c896d9fc5a6cdd394c4b6758165a9dad1434151a18df"
+  },
+  "L12-19": {
+    "file": "L12-19.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "8c5caf58db56667219fe22741f6c8be6172047c8241e88e015fb52e05624d8de"
+  },
+  "L12-20": {
+    "file": "L12-20.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d69c9751b39612b458410d55d6283a0e9417fa4f0cf6334296b538ecab524f38"
+  },
+  "L12-21": {
+    "file": "L12-21.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a07ac416b93bb4d0abc63d9b8bc1560b95128bdf31b08f6c3135af12b98bdd69"
+  },
+  "L12-22": {
+    "file": "L12-22.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0658454aaa4cb51e268bb39d9ac8274e35c9dd4434ca1a511e89feff7c411d84"
+  },
+  "L12-23": {
+    "file": "L12-23.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "b79c55aa0c9067c598afc2ebf4b4bf1bf1990f5c9e1f71dd4ead52681fb8e2f8"
+  },
+  "L12-24": {
+    "file": "L12-24.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "1d9e7a5083209c83365603a463fc2f944c84b1174e2902ce4503a70070d57b61"
+  },
+  "L12-25": {
+    "file": "L12-25.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0434d3e2b93d7fd73f9c13d491040842d04242d850d7431159472031baa5158f"
+  },
+  "lesson13": {
+    "file": "lesson13.pdf",
+    "mime": "application/pdf",
+    "sha256": "822a526e4f77f16fb48f38f945d5b37b3ab99ca867dae15d33c1c02ee0ed4372"
+  },
+  "L13-01": {
+    "file": "L13-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "30bbacdc80b6ca3fda14683832d2de52129f8869dc874eedb2a21333377429f0"
+  },
+  "L13-02": {
+    "file": "L13-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "50e0a26cdf75e6ebea543428767ab25423efe021498d1fa129f6b30a61c30f26"
+  },
+  "L13-03": {
+    "file": "L13-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0910702cab864f67217be96ac0944778e611d678c1a9b9f1e76a50a3fc588a7b"
+  },
+  "L13-04": {
+    "file": "L13-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "62ca08ee2f9b4a3faed510d06826f2dd803acfba86dc6dfb8ed7f7c220a99daa"
+  },
+  "L13-05": {
+    "file": "L13-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "223fb30f1be3114bb9d927615cf21b4d64a8ac5042979bfea2523aa7fc04796e"
+  },
+  "L13-06": {
+    "file": "L13-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "b0be8642629fdbf11b2676883fced1fad41065f22a156653f0f3853750089c1a"
+  },
+  "L13-07": {
+    "file": "L13-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "1c8c2f71bd0c23d3c1403ec6312ae8fd045aa75a19570c5e1f2dd8ecbc16d867"
+  },
+  "L13-08": {
+    "file": "L13-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "524f89f8e58cc4797d5a5c1310dbcf6cb14ac55b9d56120c19345b6c51f7edc2"
+  },
+  "L13-09": {
+    "file": "L13-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "887c0461dc5829de1418437396a5c12aa07b3c14e1e3df354990c4c526d94f1c"
+  },
+  "L13-10": {
+    "file": "L13-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "eafbe7ecfea65c1a0aa280d1930762c580e6fa677d6ab9d65ee049de8509574b"
+  },
+  "L13-11": {
+    "file": "L13-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "890dd3ecf8c1aace967aceac58875d1d9fc392d9c2750cd9b0b7736f8367738e"
+  },
+  "L13-12": {
+    "file": "L13-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "8656defe32f37c15c2d43cc05ab28fb0c2ccd85c290a312b2182aff377b55c22"
+  },
+  "L13-13": {
+    "file": "L13-13.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d4e0ce5537309ff1c6081563ff44c21e42098ce0eb2c92cf900845cbe1f4902f"
+  },
+  "L13-14": {
+    "file": "L13-14.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "982192c929952515ed3ef6abd0d0645c29e39e5570a06a01319422750a78e420"
+  },
+  "L13-15": {
+    "file": "L13-15.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "910a01aad4193b861c00d455f976dfc31d4ecf9255e86cad5ce2b1682e80124c"
+  },
+  "L13-16": {
+    "file": "L13-16.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f20e92bd3a81922c2b989ed5f040459e0e41342b98cc572e050594e013860c5f"
+  },
+  "L13-17": {
+    "file": "L13-17.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "db3360da266964a81b1433c12d37e291d8c08ad2eb35558b7819e9bf6965acdd"
+  },
+  "L13-18": {
+    "file": "L13-18.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "534f2efbcfcc3b091210b16c31e39446dd013c92af49025db4cf73bd76e15796"
+  },
+  "L13-19": {
+    "file": "L13-19.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d560d90a4ca43134191830dd40bf9e21676cc112611723c2600049333ea9f08e"
+  },
+  "L13-20": {
+    "file": "L13-20.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "ebb709f80a0d87533e4f88b5022c7d2ff12072aeca59f7d52beee23aed9ff1da"
+  },
+  "lesson14": {
+    "file": "lesson14.pdf",
+    "mime": "application/pdf",
+    "sha256": "6825fd446337a061ff6ea4923b2c94cbad4ef8095efa286eb8b2f88841fa1832"
+  },
+  "L14-01": {
+    "file": "L14-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "80b564dd73a75cc7018203e1e915837dd4a96f28769ca5766d4682f9e65c932f"
+  },
+  "L14-02": {
+    "file": "L14-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d57a4a9ca3c268bde0adfaee2cce9524ce081d86cde620d6fe4a48819d307930"
+  },
+  "L14-03": {
+    "file": "L14-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "3a0e30bbd00c8a184bcc5b48d1de94d58429b76599ef11be7861a478a0a7b556"
+  },
+  "L14-04": {
+    "file": "L14-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "1633db1b5119142f471029dd676e21e3787eb6847c704f0a9624901e4fe2a7c5"
+  },
+  "L14-05": {
+    "file": "L14-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "aebb2fda457c35338b4e8451bf4a2b559637b891ab5f54692f85d562849affb1"
+  },
+  "L14-06": {
+    "file": "L14-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "fbb09b3b610c6c9b8d10ac94c4ba1f84def64ea3c60e3ca1aae015bb3b82f590"
+  },
+  "L14-07": {
+    "file": "L14-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "e4acafed8a30a19234f9e16ce34cc8c50e3040be008f5d63f521efa4ced1dbfb"
+  },
+  "L14-08": {
+    "file": "L14-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "186f66c6bb639ceec6f53087bf88244eb9b7231101c0e5b5fcbf5037054a1ba2"
+  },
+  "L14-09": {
+    "file": "L14-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "4a06ea3a329a10bc04fd3183b0cfe1357c68c3d45e22172294a82673ba4e0959"
+  },
+  "L14-10": {
+    "file": "L14-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "edfea475c1e2938727ea9eb22b8f0df2a88152a963e71d641650847c964b85b2"
+  },
+  "L14-11": {
+    "file": "L14-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "7d7e9d351ac44be473449192c7ae4eb0e4715b31dc280a6a098a37b48d30f6b6"
+  },
+  "L14-12": {
+    "file": "L14-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "cd4a6459b81ca8d15156de2dabc12673d50596f7296c5775b47a3f16d2c3ce28"
+  },
+  "L14-13": {
+    "file": "L14-13.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "b5b63bd36856c4b17a7f7c84306b20d1c5b65c3e28922c325c3f01865b1a7555"
+  },
+  "L14-14": {
+    "file": "L14-14.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d76980c0bcce55c008a99be402790c5e272ea008681b9cd527da14f6a422a42a"
+  },
+  "L14-15": {
+    "file": "L14-15.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "b6c242303bd388f024ebb4f99f442dee4b6a75631280f9a8a3d53dabfe1539a9"
+  },
+  "L14-16": {
+    "file": "L14-16.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c40742e89165e830ba838f491c596eccecf3240a01755845a7c490d4f8e4d224"
+  },
+  "L14-17": {
+    "file": "L14-17.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d011dfc5c8102a4bc0df59efb154d7f4ed399e2a96db310089cc060370bfa7c7"
+  },
+  "L14-18": {
+    "file": "L14-18.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "83febf3f5a145b48f0b9d311aacce010b6a1a19605e95cb6e09482dee971bd78"
+  },
+  "L14-19": {
+    "file": "L14-19.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "fc9a1336d27e06e214f767e26117646d7c99d4ecf94003b1d679d732d55fe508"
+  },
+  "lesson15": {
+    "file": "lesson15.pdf",
+    "mime": "application/pdf",
+    "sha256": "ee855923f1b755dcd18a26af8a43eab88e1bbd86cc33b146cec7348e5145255f"
+  },
+  "L15-01": {
+    "file": "L15-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "7e18d47cecd11c7d21f3262bdb1cf51ffb087352c1e1616d02310d8739296965"
+  },
+  "L15-02": {
+    "file": "L15-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "6a1d142409c620c27c43bec11550c7e06e5233bf0955c13117fe541cfb56c603"
+  },
+  "L15-03": {
+    "file": "L15-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "0f55a85b73e092d2c566e86089aad358fe3b84663a55a1aca0a12a008eb10e12"
+  },
+  "L15-04": {
+    "file": "L15-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "1ae46fa6b82f4a311bc39d6d955fd91494c3d06ef39908b156a18843ace6758c"
+  },
+  "L15-05": {
+    "file": "L15-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "4aa872684e4a71f416d6b4ce8e80fc9563dae5c44485410c27d3ee203f1723f2"
+  },
+  "L15-06": {
+    "file": "L15-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "37a7e6fd1fcc10ac5527d4df2278d3ff56fc50950d9f2998594b2c3d71edd598"
+  },
+  "lesson16": {
+    "file": "lesson16.pdf",
+    "mime": "application/pdf",
+    "sha256": "d48f087a32f1e6907496da30c20da8e201eea3411b3b5cfb7eb777e331cef131"
+  },
+  "L16-01": {
+    "file": "L16-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c1a70ca8a22f4c2a6cd63039b492e6a0d2cb947be21d81130dd06129d2064e67"
+  },
+  "L16-02": {
+    "file": "L16-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "6e5cf2c53099957d03a67520c908e375c88fa84e976573fd6359e73c67f2aeea"
+  },
+  "L16-03": {
+    "file": "L16-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a19e51865d743d1901bbfc56f7fa25c7016170fa0d4ae36bc53b4b7456fd1856"
+  },
+  "L16-04": {
+    "file": "L16-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "807bd67956bcb54070baceed0f3d91f1c992af0f17759fad0a5a2c68b7114e91"
+  },
+  "L16-05": {
+    "file": "L16-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "cd3497a37acacd5a3a764f0c77ee5cba1bdbabbe3ceb228e689eb187e25821fb"
+  },
+  "L16-06": {
+    "file": "L16-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "029f9d917c3c6eaaf0c15b56404c62ddf764b80bfeaaa7f31320330085999caf"
+  },
+  "L16-07": {
+    "file": "L16-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "2d61aa1edbcc635b01b89c1e331fac7507181f68fbe4b2d97f9b4743b54c2576"
+  },
+  "L16-08": {
+    "file": "L16-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "6eb7aa335291392f93493957b937b698da9de5250484d5d18d24d76b0e88305c"
+  },
+  "L16-09": {
+    "file": "L16-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f0ca36f63ccf7b43442f88fb8588465fdb6700a70f1ff5106f2a38194f20a927"
+  },
+  "L16-10": {
+    "file": "L16-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "097cd04679a991b0173cdc8d2bc35f14829b14f54ce5029fed2f403d98bb44b0"
+  },
+  "L16-11": {
+    "file": "L16-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "48d89f9f1adc13095cfe2fb93add5f212ed0e130491f8c0d6b9f1057dbd69752"
+  },
+  "L16-12": {
+    "file": "L16-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "7889738ad8794a0409de3bf98708338eeede7993847ec63aba9bae38a39f5115"
+  },
+  "L16-13": {
+    "file": "L16-13.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f8699228baf62c8edb77b10b87061ff64f236899a19df8bda15c3e086ee2c3bf"
+  },
+  "L16-14": {
+    "file": "L16-14.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "b61a32d958a4fc28852ef711a63d19eb139f1e069784580c374cc3519452c13e"
+  },
+  "lesson17": {
+    "file": "lesson17.pdf",
+    "mime": "application/pdf",
+    "sha256": "3ed8b470801171cedea07c0176396683604ccdcd08f1a204cd53bd190d456eed"
+  },
+  "L17-01": {
+    "file": "L17-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "162ec10a56095c073da3b9c1b79c718c1707976b93cb14db492ccb2a698a877c"
+  },
+  "L17-02": {
+    "file": "L17-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "5b71456058531b64c5955492dde7f45add7235e11fcb7aaad682a062468cad0c"
+  },
+  "L17-03": {
+    "file": "L17-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "5629499739737bd156a577349fd040dc876874c63437b6b25ea2d92106933fe6"
+  },
+  "L17-04": {
+    "file": "L17-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c8693f620550ea5dff6d694a1136c2bc174986aee778c02862dfa2786921be43"
+  },
+  "L17-05": {
+    "file": "L17-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "df3bd44b7894e2ecd80fe3091ab7afe910bccc4ecaaf1a994a1fcbe13bf5d578"
+  },
+  "L17-06": {
+    "file": "L17-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a69e38d2a95534270bf9711ab66bb43becf48d7697728873e7c8be809c7299e9"
+  },
+  "L17-07": {
+    "file": "L17-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a76513a0b721a6e71b00b915f779c1a93f67229fd9686c355712bc86dd29d383"
+  },
+  "L17-08": {
+    "file": "L17-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f366c1dd94ece1ab2fec23d5b9da1145202c04fd070cb8cd46a1ee3b72736f0d"
+  },
+  "L17-09": {
+    "file": "L17-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "15b7b7fdf52f6e845ee27b0b7bb3d9a7ca32e8dd6152ab438f96569ac5299796"
+  },
+  "L17-10": {
+    "file": "L17-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "38fbc34842fb92b39854ed631406c5f431d5a1f6a14d7a58f777287eb467d592"
+  },
+  "L17-11": {
+    "file": "L17-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "793c63e4b683dbe7f324dde68a45c08f957cf1d125d4b253c384a9ea8e599593"
+  },
+  "L17-12": {
+    "file": "L17-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "39135b2ccb00c4bc0d61a4ea357829ed9a5c039c0b884c32870b1b7ee7d51193"
+  },
+  "lesson18": {
+    "file": "lesson18.pdf",
+    "mime": "application/pdf",
+    "sha256": "6578b5f83f7301626c566de374388bdc17f32a1f280ebe4ef9e7d1b115a10333"
+  },
+  "L18-01": {
+    "file": "L18-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "ae6e0d59c3f261d365591dca70014c83c260dc21a40778be30412da312792148"
+  },
+  "L18-02": {
+    "file": "L18-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "b94bbf9ae69380ca71ae15a705cdc80d8f6fed7cd2de1ce56389bb3cbd473970"
+  },
+  "L18-03": {
+    "file": "L18-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "ebce99c4ec15c5a565771de57e0dcc4234de5212aaeb8ce065041794ef78a6ba"
+  },
+  "L18-04": {
+    "file": "L18-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "38b3b6fb107625fc3ff4c40030914491a48bfc995e64fdac2c1268dad6fca466"
+  },
+  "L18-05": {
+    "file": "L18-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "ee51da4378182cab3056f6f1bd47a3bbc71e4e3df3508139578cbbf2008dd710"
+  },
+  "L18-06": {
+    "file": "L18-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "aeada65cdff2738880321baac090d83eb5d1dc708cdc9caa1ed0ee52a045f93c"
+  },
+  "L18-07": {
+    "file": "L18-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "cd5080106ebcdbd5e0b5085bd200ecb683d0861c44995833a2038ae8e718a66a"
+  },
+  "L18-08": {
+    "file": "L18-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "a1818536b5acf1e7270a02b06bd13d9175757c5e65440493d00fcf7d2b1123b9"
+  },
+  "L18-09": {
+    "file": "L18-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "3c289fc6bd06fdf2ea1c618b36d2f0102e16c7e2f99ca35087b8e084fe1eba35"
+  },
+  "L18-10": {
+    "file": "L18-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "6fbf714188a00e47c39e6eda955a099d513961a0d194cb4c24022854101dc559"
+  },
+  "L18-11": {
+    "file": "L18-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "fab3675cfcb23ce899628cb9f0daf8b4aeeb53eff3a8a374140b1fd17a1ec6a6"
+  },
+  "L18-12": {
+    "file": "L18-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "727152bde19af9f88db9f2386bc5e6a5b3f6fd38dcd5e8915b52c997361a2778"
+  },
+  "L9-01": {
+    "file": "L9-01.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "16fed8d6658b86109205ce3e958ddcc8eb4b2d36e65b428f9bfddb3381deed56"
+  },
+  "L9-02": {
+    "file": "L9-02.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "662e0daafaab06ecf7842920ccb20edc416879e7d6a54fd2937b6e713f79a538"
+  },
+  "L9-03": {
+    "file": "L9-03.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "ab54239ca057ae320efdeae48fc2de135d8239a24d16bf6c8be46eff19d0fd77"
+  },
+  "L9-04": {
+    "file": "L9-04.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "b7239a9f561f2a778894cca77787fbaadac231f27dc0bd4f31ba17530e5f50e8"
+  },
+  "L9-05": {
+    "file": "L9-05.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f7a0f4e4de7a601c48806b2620a8e00c83f425efc7fd74e62c2695a1004376e5"
+  },
+  "L9-06": {
+    "file": "L9-06.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "10bb4f441d33a2540dcdef31c7f4bcfa2086b5e5c8709239585848c618ca62be"
+  },
+  "L9-07": {
+    "file": "L9-07.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "99e14d13d4fd53dbb12ee1df6900cfc841684f0e95bb7643873202e7eb55a31d"
+  },
+  "L9-08": {
+    "file": "L9-08.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "df95805fcdd74e0e996390fc2010c74c722469fc3011e3a93c30bcec0c301dc5"
+  },
+  "L9-09": {
+    "file": "L9-09.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "6747cf638204f8b477cc00d1f60ecf8fcf132ea3ba4935b3e4ed6f467c60a753"
+  },
+  "L9-10": {
+    "file": "L9-10.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "f71ba7843db03c41ec08e98de70adda4bf084d890135b23c6326b60c2c8f6599"
+  },
+  "L9-11": {
+    "file": "L9-11.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "aa2ac9d2d0a5b67c533cd603531f4a4aa24596d1eb25a41949c085dd21ebad26"
+  },
+  "L9-12": {
+    "file": "L9-12.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "58cc5628ccf7096eb3c768c5076f6aa775543d28a2101a07f4755b999e3c0aeb"
+  },
+  "L9-13": {
+    "file": "L9-13.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "e32f9d0e4fec8e6c0fddc9f9ec3ed6dd292e935e9eef2ad7a372a1ebdd2b7ab6"
+  },
+  "L9-14": {
+    "file": "L9-14.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "69126c810ab640ed0c531cb641b4bd1c090300c242516f018c9d009d6972d224"
+  },
+  "L9-15": {
+    "file": "L9-15.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "3ed0896fbbfde56ead1b32e55e3ec698df0691432cef2c1e98e2f8c424c4fe6d"
+  },
+  "L9-16": {
+    "file": "L9-16.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "d20783d93861b1806f833735d7eeac029ea4dc62affee3e143d39ef216e81471"
+  },
+  "L9-17": {
+    "file": "L9-17.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "95651397d8abe9df5ea5402d9a0d37434c4b113a181cb94ac74e5962a4ea9e88"
+  },
+  "L9-18": {
+    "file": "L9-18.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "3469e202ace87141a86a517b9d525068d27a82ab154ae4fc32ff10f979d16273"
+  },
+  "L9-19": {
+    "file": "L9-19.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "8458049ecd4602671c58f03eac6167039dbc122bcedd568368b0de9387bf200f"
+  },
+  "L9-20": {
+    "file": "L9-20.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "2ad07e7a7716cc0ad370ffa168c165610d76c652caccd1967e38c45add1c4f41"
+  },
+  "L9-21": {
+    "file": "L9-21.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "fcbf7da9fc4305750874349bff0680f7a87aea321cee142d28ea4c3122539483"
+  },
+  "L9-22": {
+    "file": "L9-22.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "be80acc92534d0aa3f06c3760e328013b0b4ba6141a638f77f2619cf1a4a0719"
+  },
+  "L9-23": {
+    "file": "L9-23.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "b123cfe3c54322a2fb0c41b69f8b3438e74322c314bd94c73f43f40ac10ca865"
+  },
+  "L9-24": {
+    "file": "L9-24.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "c32364eeaff75bed44d9c1f152c8f7aa5f1d27f0301af28aeef9e5b8f725ea00"
+  },
+  "L9-25": {
+    "file": "L9-25.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "ff3ccdfe0d43d8853df2b12024fad347375acf5819f2a7f8ae1883f9eadc769f"
+  },
+  "L9-26": {
+    "file": "L9-26.mp3",
+    "mime": "audio/mpeg",
+    "sha256": "8986a295d9aba6cde1d206b541046c25d1c7ad70a18f521d85b23273c1e0cc0b"
+  }
+}

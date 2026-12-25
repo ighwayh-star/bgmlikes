@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>圣地巡礼 · bgmLikes</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/maplibre-gl.css"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          14px/1.5 system-ui,
+          "Microsoft Yahei",
+          sans-serif;
+        color: #453949;
+        background: #fff8fb;
+        --pink: #d93f78;
+      }
+      header,
+      form,
+      .row,
+      nav,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      header {
+        height: 58px;
+        padding: 0 22px;
+        background: white;
+        border-bottom: 1px solid #f4e7ed;
+        gap: 24px;
+      }
+      a {
+        color: var(--pink);
+        text-decoration: none;
+      }
+      header a:first-child {
+        font-size: 20px;
+        font-weight: 800;
+        margin-right: 8px;
+      }
+      header a:not(:first-child) {
+        color: #706675;
+      }
+      header strong {
+        color: var(--pink);
+      }
+      main {
+        display: flex;
+        height: calc(100dvh - 58px);
+      }
+      aside {
+        width: 348px;
+        display: flex;
+        flex-direction: column;
+        background: white;
+        padding: 18px 18px 0;
+        z-index: 1;
+        box-shadow: 4px 0 20px #48283c12;
+      }
+      section {
+        flex: 1;
+        position: relative;
+        min-width: 0;
+      }
+      #map {
+        position: absolute;
+        inset: 0;
+        background: #e6eff3;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+        border-radius: 10px;
+        padding: 9px 12px;
+        border: 1px solid #eee2e8;
+        background: white;
+        min-width: 0;
+      }
+      input {
+        flex: 1;
+        accent-color: var(--pink);
+      }
+      button {
+        cursor: pointer;
+        flex: none;
+      }
+      button:hover,
+      .on {
+        color: var(--pink);
+        background: #fff1f7;
+      }
+      .primary {
+        background: var(--pink);
+        color: white;
+        border-color: transparent;
+        font-weight: 600;
+      }
+      .primary:hover {
+        color: white;
+        background: #be336a;
+      }
+      form {
+        margin-bottom: 10px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 12px;
+      }
+      nav {
+        justify-content: space-between;
+        margin: 5px 0 8px;
+        font-weight: 600;
+      }
+      nav button,
+      .plain {
+        border: 0;
+        padding: 6px;
+        color: var(--pink);
+      }
+      small,
+      #status {
+        font-size: 12px;
+        color: #846e7f;
+        display: block;
+      }
+      #list {
+        overflow: auto;
+        flex: 1;
+      }
+      .row {
+        border-top: 1px solid #f4edf1;
+        padding: 12px 0;
+      }
+      .row input {
+        flex: none;
+        width: 16px;
+        height: 16px;
+      }
+      .row img {
+        width: 43px;
+        height: 59px;
+        border-radius: 6px;
+        object-fit: cover;
+        background: #fff0f5;
+      }
+      .name {
+        flex: 1;
+        text-align: left;
+        border: none;
+        padding: 4px;
+        overflow-wrap: anywhere;
+        font-weight: 600;
+      }
+      .name small {
+        font-weight: 400;
+        margin-top: 5px;
+      }
+      footer {
+        font-size: 12px;
+        justify-content: space-between;
+        border-top: 1px solid #eee;
+        padding: 10px 0;
+        flex-wrap: wrap;
+      }
+      #fit {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        box-shadow: 0 3px 12px #3332;
+        font-weight: 600;
+      }
+      #notice {
+        position: absolute;
+        top: 66px;
+        left: 15px;
+        background: #fff;
+        border-radius: 10px;
+        padding: 10px;
+        max-width: 80%;
+      }
+      #notice:empty {
+        display: none;
+      }
+      .maplibregl-popup-content {
+        border-radius: 14px;
+        padding: 12px;
+        font: 14px/1.6 system-ui;
+      }
+      .maplibregl-popup-content img {
+        display: block;
+        width: 100%;
+        border-radius: 8px;
+        margin-bottom: 8px;
+      }
+      .maplibregl-popup-close-button {
+        background: white;
+        font-size: 21px;
+        width: 28px;
+        border-radius: 50%;
+      }
+      #toggle {
+        display: none;
+      }
+      @media (max-width: 720px) {
+        header {
+          height: 46px;
+          padding: 0 12px;
+          gap: 14px;
+          font-size: 13px;
+        }
+        header a:first-child {
+          font-size: 16px;
+        }
+        main {
+          height: calc(100dvh - 46px);
+          flex-direction: column-reverse;
+        }
+        aside {
+          width: 100%;
+          height: 43%;
+          padding: 6px 14px 0;
+          border-radius: 16px 16px 0 0;
+        }
+        h1 {
+          display: none;
+        }
+        #toggle {
+          display: block;
+          padding: 3px;
+          margin: auto;
+          background: white;
+          border: none;
+          font-size: 12px;
+        }
+        aside.fold {
+          height: 34px;
+          overflow: hidden;
+        }
+        aside.fold > *:not(#toggle) {
+          display: none;
+        }
+        form {
+          margin-bottom: 5px;
+        }
+        footer,
+        nav {
+          padding: 0;
+          margin: 0;
+        }
+        input,
+        button {
+          padding: 6px 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="/">🌸 bgmLikes</a><a href="/likes">推荐</a
+      ><a href="/rate">打分</a><strong>圣地巡礼</strong><a href="/atlas">探索地图</a>
+    </header>
+    <main>
+      <aside>
+        <button id="toggle">⌄ 收起列表</button>
+        <h1>圣地巡礼</h1>
+        <form id="sync">
+          <input
+            id="user"
+            placeholder="Bangumi 用户名或 UID"
+            aria-label="Bangumi 用户名"
+            required
+            pattern="[a-zA-Z0-9_\-]{1,64}"
+          /><button class="primary">同步收藏</button>
+        </form>
+        <form id="search">
+          <input
+            id="query"
+            placeholder="作品名或条目 ID"
+            aria-label="作品名"
+            required
+            maxlength="100"
+          /><button>搜索添加</button>
+        </form>
+        <div id="status" role="status"></div>
+        <button id="supplement" hidden></button>
+        <nav><span id="count"></span><button id="mode"></button></nav>
+        <div id="list"></div>
+        <footer>
+          <span id="scope"></span
+          ><a
+            id="snapshot"
+            hidden
+            target="_blank"
+            rel="noopener"
+            href="https://github.com/boiboif/anitabi-app/blob/b70bda529ec91625d6607843de23409877e9e023/assets/data/bangumis-map-data.json"
+            >快照</a
+          ><a
+            href="https://navi.anitabi.cn/docs/api/"
+            target="_blank"
+            rel="noopener"
+            >Anitabi</a
+          ><a
+            href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
+            target="_blank"
+            rel="noopener"
+            >CC BY-NC-SA 4.0</a
+          >
+        </footer>
+      </aside>
+      <section>
+        <div id="map"></div>
+        <button id="fit">◎ 全部地标</button>
+        <div id="notice" role="alert"></div>
+      </section>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        base = "/v1/pilgrimage/";
+      const esc = (s) =>
+        String(s ?? "").replace(
+          /[&<>"']/g,
+          (c) => "&#" + c.charCodeAt(0) + ";",
+        );
+      const url = (s) => (/^https?:\/\//i.test(s) ? esc(s) : "");
+      let timer;
+      function notify(s) {
+        $("notice").textContent = s;
+        clearTimeout(timer);
+        timer = setTimeout(() => ($("notice").textContent = ""), 5000);
+      }
+      async function api(route, options = {}) {
+        const r = await fetch(base + route, { cache: "no-store", ...options });
+        const data = await r.json();
+        if (!r.ok)
+          throw Error(
+            typeof data.detail === "string" ? data.detail : "请求失败，请重试",
+          );
+        return data;
+      }
+      const map = new maplibregl.Map({
+        container: "map",
+        center: [135.8, 34.95],
+        zoom: 10,
+        maxZoom: 19,
+        renderWorldCopies: false,
+        style: {
+          version: 8,
+          glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+          sources: {
+            osm: {
+              type: "raster",
+              tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+              tileSize: 256,
+              maxzoom: 19,
+              attribution:
+                '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            },
+          },
+          layers: [
+            {
+              id: "base",
+              type: "raster",
+              source: "osm",
+              paint: { "raster-saturation": -0.32 },
+            },
+          ],
+        },
+      });
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+      new ResizeObserver(() => map.resize()).observe($("map"));
+      let works = {},
+        prefs = {},
+        auto = [],
+        owner = {},
+        cloud = false,
+        key = "",
+        version = 0,
+        tab = "active",
+        results = [],
+        popup,
+        ready = false;
+      const visible = (id) =>
+        prefs[id]?.action !== "exclude" && prefs[id]?.visible !== false;
+      const active = () => Object.values(works).filter((w) => visible(w.id));
+      function focusWork(w) {
+        if (w.center?.length === 2 && w.zoom)
+          map.easeTo({
+            center: [w.center[1], w.center[0]],
+            zoom: w.zoom,
+            duration: 500,
+          });
+        else fit([w]);
+      }
+      function fit(items) {
+        const bounds = new maplibregl.LngLatBounds();
+        for (const w of items)
+          for (const p of w.points) bounds.extend([p.geo[1], p.geo[0]]);
+        if (!bounds.isEmpty())
+          map.fitBounds(bounds, { padding: 50, maxZoom: 16, duration: 450 });
+      }
+      function draw() {
+        if (!ready) return;
+        const features = [];
+        for (const w of active())
+          w.points.forEach((p, i) =>
+            features.push({
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [p.geo[1], p.geo[0]] },
+              properties: {
+                id: w.id,
+                i,
+                color: /^#[a-f0-9]{6}$/i.test(w.color) ? w.color : "#d93f78",
+              },
+            }),
+          );
+        map
+          .getSource("places")
+          .setData({ type: "FeatureCollection", features });
+      }
+      function show(id, i) {
+        const w = works[id],
+          p = w.points[i],
+          time =
+            p.s == null
+              ? ""
+              : Math.floor(p.s / 60) +
+                ":" +
+                String(Math.floor(p.s % 60)).padStart(2, "0");
+        popup?.remove();
+        popup = new maplibregl.Popup({ maxWidth: "248px" })
+          .setLngLat([p.geo[1], p.geo[0]])
+          .setHTML(
+            (url(p.image)
+              ? '<img alt="场景截图" src="' + url(p.image) + '">'
+              : "") +
+              "<b>" +
+              esc(p.cn || p.name) +
+              '</b><br><a target="_blank" rel="noopener" href="https://bgm.tv/subject/' +
+              id +
+              '">' +
+              esc(w.title) +
+              "</a> " +
+              (p.ep != null ? "第 " + esc(p.ep) + " 集 " : "") +
+              esc(time) +
+              '<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' +
+              p.geo.join(",") +
+              '">打开导航 ↗</a> · 来源 ' +
+              (url(p.originURL)
+                ? '<a target="_blank" rel="noopener" href="' +
+                  url(p.originURL) +
+                  '">' +
+                  esc(p.origin || "Anitabi") +
+                  "</a>"
+                : esc(p.origin || "Anitabi")),
+          )
+          .addTo(map);
+      }
+      map.on("load", () => {
+        map.addSource("places", {
+          type: "geojson",
+          cluster: true,
+          clusterRadius: 38,
+          clusterMaxZoom: 17,
+          data: { type: "FeatureCollection", features: [] },
+        });
+        map.addLayer({
+          id: "dots",
+          type: "circle",
+          source: "places",
+          paint: {
+            "circle-color": ["coalesce", ["get", "color"], "#d93f78"],
+            "circle-radius": ["step", ["get", "point_count"], 8, 2, 16, 30, 21],
+            "circle-stroke-width": 2.5,
+            "circle-stroke-color": "white",
+          },
+        });
+        map.addLayer({
+          id: "numbers",
+          type: "symbol",
+          source: "places",
+          filter: ["has", "point_count"],
+          layout: {
+            "text-field": "{point_count_abbreviated}",
+            "text-font": ["Open Sans Semibold"],
+            "text-size": 13,
+            "text-allow-overlap": true,
+          },
+          paint: { "text-color": "white" },
+        });
+        map.on("click", "dots", async (e) => {
+          const f = e.features[0],
+            p = f.properties;
+          if (p.cluster) {
+            const zoom = await map
+              .getSource("places")
+              .getClusterExpansionZoom(p.cluster_id);
+            map.easeTo({ center: f.geometry.coordinates, zoom });
+          } else show(p.id, p.i);
+        });
+        map.on(
+          "mouseenter",
+          "dots",
+          () => (map.getCanvas().style.cursor = "pointer"),
+        );
+        map.on("mouseleave", "dots", () => (map.getCanvas().style.cursor = ""));
+        ready = true;
+        draw();
+      });
+      $("fit").onclick = () => fit(active());
+      $("toggle").onclick = () => {
+        $("toggle").textContent = document
+          .querySelector("aside")
+          .classList.toggle("fold")
+          ? "⌃ 展开作品"
+          : "⌄ 收起列表";
+      };
+
+      function render() {
+        const list = Object.values(works).filter(
+          (w) => prefs[w.id]?.action !== "exclude",
+        );
+        const removed = Object.keys(prefs).filter(
+          (id) => prefs[id].action === "exclude",
+        );
+        $("count").textContent =
+          tab === "search"
+            ? "搜索结果"
+            : tab === "removed"
+              ? "已移除"
+              : list.length +
+                " 部作品 · " +
+                active().reduce((n, w) => n + w.points.length, 0) +
+                " 个地标";
+        $("mode").textContent =
+          tab === "active" ? "已移除 (" + removed.length + ")" : "返回作品";
+        const items =
+          tab === "search"
+            ? results
+            : tab === "removed"
+              ? removed.map(
+                  (id) =>
+                    works[id] || {
+                      id,
+                      title: prefs[id].title || "条目 #" + id,
+                    },
+                )
+              : list;
+        $("list").innerHTML =
+          items
+            .map((w) => {
+              const id = +w.id,
+                normal = tab === "active";
+              return (
+                '<div class="row" data-id="' +
+                id +
+                '">' +
+                (normal
+                  ? '<input aria-label="显示 ' +
+                    esc(w.title) +
+                    '" type="checkbox" ' +
+                    (visible(id) ? "checked" : "") +
+                    ">"
+                  : "") +
+                (url(w.cover)
+                  ? '<img loading="lazy" alt="" src="' + url(w.cover) + '">'
+                  : "") +
+                '<button class="name" data-act="' +
+                (normal ? "focus" : "add") +
+                '">' +
+                esc(w.title) +
+                "<small>" +
+                esc(
+                  w.points
+                    ? [
+                        w.city,
+                        w.points.length + " 处",
+                        prefs[id]?.action === "include" ? "手动添加" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : w.date || "#" + id,
+                ) +
+                "</small></button>" +
+                '<button class="plain" data-act="' +
+                (normal ? "remove" : "add") +
+                '">' +
+                (normal ? "移除" : tab === "removed" ? "恢复" : "添加") +
+                "</button></div>"
+              );
+            })
+            .join("") ||
+          "<p>" +
+            (tab === "search"
+              ? "没有匹配的作品"
+              : tab === "removed"
+                ? "没有已移除的作品"
+                : "同步收藏或搜索作品，添加取景地。") +
+            "</p>";
+      }
+      $("mode").onclick = () => {
+        tab = tab === "active" ? "removed" : "active";
+        render();
+      };
+      async function lookup(id) {
+        const w = await api("works/" + id);
+        if (w)
+          w.points = w.points.filter(
+            (p) =>
+              Array.isArray(p.geo) &&
+              p.geo.length === 2 &&
+              p.geo.every(Number.isFinite),
+          );
+        return w?.points.length ? w : null;
+      }
+      $("list").onclick = async (e) => {
+        const el = e.target.closest("button,input");
+        if (!el) return;
+        const id = +el.closest(".row").dataset.id,
+          act = el.dataset.act,
+          v = version;
+        let w = works[id];
+        if (act === "focus" && visible(id)) {
+          focusWork(w);
+          return;
+        }
+        el.disabled = true;
+        try {
+          if (!w) w = await lookup(id);
+          if (v !== version) return;
+          if (!w) return notify("Anitabi 暂未收录该作品的地标");
+          const action =
+            act === "remove"
+              ? "exclude"
+              : act === "add"
+                ? auto.includes(id)
+                  ? "auto"
+                  : "include"
+                : prefs[id]?.action || "auto";
+          const pref = {
+            action,
+            visible: act === "remove" ? false : act ? true : el.checked,
+            title: w.title,
+          };
+          if (cloud)
+            await api("preferences/" + id, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(pref),
+            });
+          if (v !== version) return;
+          prefs[id] = pref;
+          works[id] = w;
+          if (!cloud) localStorage.setItem(key, JSON.stringify(prefs));
+          if (act === "add") tab = "active";
+          popup?.remove();
+          render();
+          draw();
+          if (act === "add" || act === "focus") focusWork(w);
+        } catch (err) {
+          notify(err.message);
+          render();
+        } finally {
+          el.disabled = false;
+        }
+      };
+      $("search").onsubmit = async (e) => {
+        e.preventDefault();
+        const q = $("query").value.trim(),
+          v = version;
+        if (!q) return;
+        try {
+          const data = /^\d+$/.test(q)
+            ? [{ id: +q, title: "Bangumi #" + q }]
+            : await api("search?q=" + encodeURIComponent(q));
+          if (v !== version) return;
+          results = data;
+          tab = "search";
+          render();
+        } catch (err) {
+          notify(err.message);
+        }
+      };
+      async function load(name, refresh = false) {
+        const v = ++version;
+        const supplement = $("supplement");
+        supplement.hidden = true;
+        supplement.disabled = false;
+        popup?.remove();
+        works = {};
+        prefs = {};
+        tab = "active";
+        auto = [];
+        cloud =
+          !!owner.uid &&
+          (name === owner.username || name === String(owner.uid));
+        key = "pilgrimage:" + (owner.uid || "guest") + ":" + name;
+        $("user").value = name;
+        $("scope").textContent = cloud
+          ? "账号同步"
+          : name
+            ? "本机保存"
+            : "示例 · 本机保存";
+        $("status").textContent = "正在读取收藏…";
+        render();
+        draw();
+        const account = cloud ? await api("me") : null;
+        if (v !== version) return;
+        if (cloud && account.uid !== owner.uid)
+          throw Error("会话已变更，请刷新页面");
+        prefs = cloud
+          ? account.prefs
+          : JSON.parse(localStorage.getItem(key) || "{}");
+        localStorage.setItem("lastMap:" + (owner.uid || "guest"), name);
+        const missing = [];
+        let failed = 0,
+          n = 0,
+          found = false;
+        const seen = new Set();
+        const index = await api("index");
+        if (v !== version) return;
+        const available = new Set(index.ids),
+          pending = [];
+        $("snapshot").hidden = !index.version;
+        if (index.version)
+          $("snapshot").textContent =
+            "快照 " + new Date(index.version).toISOString().slice(0, 10);
+        async function match(ids, explicit = false) {
+          if (!index.version) return online(ids);
+          const batch = [];
+          for (const id of new Set(ids)) {
+            if (seen.has(id) || prefs[id]?.action === "exclude") continue;
+            if (available.has(id)) batch.push(id);
+            else if (explicit) await online([id]);
+            else pending.push(id);
+            if (v !== version) return;
+          }
+          for (let i = 0; i < batch.length; i += 40) {
+            const chunk = batch.slice(i, i + 40);
+            const data = await api(
+              "local?" + chunk.map((id) => "ids=" + id).join("&"),
+            );
+            if (v !== version) return;
+            for (const id of chunk) {
+              if (!data[id]) {
+                pending.push(id);
+                continue;
+              }
+              seen.add(id);
+              n++;
+              works[id] = data[id];
+              if (!found && visible(id)) {
+                focusWork(data[id]);
+                found = true;
+              }
+            }
+            render();
+            draw();
+          }
+        }
+        async function online(ids) {
+          for (const id of ids) {
+            if (v !== version) return;
+            if (seen.has(id) || prefs[id]?.action === "exclude") continue;
+            seen.add(id);
+            $("status").textContent =
+              "正在匹配 " +
+              (n + 1) +
+              " / " +
+              new Set([...auto, ...seen]).size +
+              " · " +
+              failed +
+              " 次失败";
+            let w;
+            try {
+              w = await lookup(id);
+            } catch {
+              failed++;
+            }
+            if (v !== version) return;
+            n++;
+            if (w) {
+              works[id] = w;
+              render();
+              draw();
+              if (!found && visible(id)) {
+                focusWork(w);
+                found = true;
+              }
+            }
+          }
+        }
+        const manual = Object.keys(prefs)
+          .filter((id) => prefs[id].action === "include")
+          .map(Number);
+        render();
+        await match(manual, true);
+        for (const [kind, label] of name
+          ? [
+              [2, "动画"],
+              [1, "书籍"],
+              [4, "游戏"],
+              [6, "影视"],
+            ]
+          : [[0, "示例"]]) {
+          if (v !== version) return;
+          const k = key + ":" + kind;
+          let ids = JSON.parse(localStorage.getItem(k) || "null");
+          if (!kind) ids = [115908, 27364, 328609];
+          else if (refresh || !ids) {
+            $("status").textContent = "正在读取" + label + "收藏…";
+            try {
+              ids = await api(
+                "collections?kind=" +
+                  kind +
+                  "&username=" +
+                  encodeURIComponent(name),
+              );
+              localStorage.setItem(k, JSON.stringify(ids));
+            } catch {
+              missing.push(label);
+            }
+          }
+          if (v !== version) return;
+          if (ids) {
+            auto.push(...ids);
+            await match(ids);
+          }
+        }
+        if (v !== version) return;
+        $("status").textContent = [
+          name
+            ? "已匹配 " + Object.keys(works).length + " 部作品"
+            : "示例地图 · 输入用户名生成个人地图",
+          missing.length
+            ? "读取失败：" + missing.join("、") + "，请检查用户名并重试"
+            : "",
+          failed ? failed + " 部查询失败，请重新同步" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        if (pending.length) {
+          supplement.hidden = false;
+          supplement.textContent =
+            "联网补查 " + pending.length + " 部未匹配作品";
+          supplement.onclick = async () => {
+            supplement.disabled = true;
+            await online(pending);
+            if (v !== version) return;
+            supplement.hidden = true;
+            $("status").textContent = "补查完成 · " + failed + " 部请求失败";
+          };
+        }
+        render();
+      }
+      $("sync").onsubmit = (e) => {
+        e.preventDefault();
+        load($("user").value.trim(), true).catch((err) => notify(err.message));
+      };
+      api("me")
+        .then((me) => {
+          owner = me;
+          return load(
+            localStorage.getItem("lastMap:" + (owner.uid || "guest")) ??
+              owner.username ??
+              "",
+          );
+        })
+        .catch((err) => notify(err.message));
+    </script>
+  </body>
+</html>

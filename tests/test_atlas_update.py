@@ -1,0 +1,59 @@
+import json
+import sqlite3
+from contextlib import closing
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from scripts.update_anitabi import apply_update, download
+from src.pilgrimage import register_map
+
+
+def snapshot(version, ids):
+    return {"modified": version, "bangumis": [
+        {"id": 123, "title": "Example",
+         "points": [dict(id=str(i), geo=[35, 135], name=str(version)) for i in ids]}]}
+
+
+def test_revision_and_history(tmp_path):
+    path = tmp_path / "atlas.db"
+    app = FastAPI()
+    register_map(app, path, lambda req: None, set())
+    client = TestClient(app, base_url="http://testserver/v1/pilgrimage/")
+    apply_update(path, snapshot(1, range(10)))
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("INSERT INTO prefs VALUES(1,123,'exclude',0)")
+        db.execute("INSERT INTO works VALUES(123,0,?)",
+                   (json.dumps(snapshot(1, range(10))["bangumis"][0]),))
+    assert client.get("atlas?full=true").json()["modified"] == 1
+    result = apply_update(path, snapshot(2, range(1, 11)))
+    assert result["archived"] == 1
+    with closing(sqlite3.connect(result["backup"])) as backup:
+        assert backup.execute("SELECT version FROM snapshot").fetchone() == (1,)
+    data = client.get("atlas?full=true").json()
+    assert data["modified"] == 2
+    assert [p["id"] for p in data["history"][0]["points"]] == ["0"]
+    assert data["works"] == client.get("atlas").json()
+    assert all(p["name"] == "2" for p in data["works"][0]["points"])
+    assert apply_update(path, snapshot(1, range(10))) is None
+    with pytest.raises(ValueError):
+        apply_update(path, snapshot(3, range(1)))
+    with closing(sqlite3.connect(path)) as db, db:
+        assert db.execute("SELECT action FROM prefs").fetchone() == ("exclude",)
+        db.execute("CREATE TRIGGER fail BEFORE INSERT ON snapshot BEGIN SELECT RAISE(ABORT,'test'); END")
+        with pytest.raises(sqlite3.IntegrityError):
+            apply_update(path, snapshot(3, range(10)))
+        assert client.get("atlas?full=true").json() == data
+        db.execute("DROP TRIGGER fail")
+    apply_update(path, snapshot(3, range(11)))
+    assert not client.get("atlas?full=true").json()["history"]
+
+
+def test_same_index_skips_chunks():
+    def fetch(req):
+        assert req.url.path == "/d/g.json"
+        return httpx.Response(200, json=[[], 250, 5])
+    with httpx.Client(base_url="https://www.anitabi.cn/d/", transport=httpx.MockTransport(fetch)) as client:
+        assert download(client, 5) is None

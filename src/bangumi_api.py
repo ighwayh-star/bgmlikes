@@ -60,7 +60,7 @@ class BangumiAPI:
         self._client = httpx.Client(
             base_url=self.BASE_URL,
             headers={
-                "Authorization": f"Bearer {token}",
+                **({"Authorization": f"Bearer {token}"} if token else {}),
                 "User-Agent": "bgmlikes/0.1 (anime recommendation prototype)",
             },
             timeout=30,
@@ -128,14 +128,15 @@ class BangumiAPI:
         *,
         limit: int = 20,
         nsfw: bool | None = None,
+        subject_types: tuple[int, ...] = (2,),
         deadline: float | None = None,
     ) -> dict[str, Any]:
-        """搜索动画条目（BGM /v0/search/subjects，POST）。
+        """搜索条目，默认只查动画（BGM /v0/search/subjects，POST）。
 
         nsfw: None（默认）→ filter 不含 nsfw 键，返回全部结果（含成人）；True/False → 显式过滤。
         返回规范化为 {"data":[{subject_id,name,name_cn,score,date,tags,nsfw,images}],"total"}。
         """
-        f = {"type": [2]}
+        f = {"type": list(subject_types)}
         if nsfw is not None:
             f["nsfw"] = nsfw
         payload = {"keyword": keyword, "sort": "match", "filter": f}
@@ -336,7 +337,7 @@ class BangumiAPI:
         self._client = httpx.Client(
             base_url=self.BASE_URL,
             headers={
-                "Authorization": f"Bearer {self._token}",
+                **({"Authorization": f"Bearer {self._token}"} if self._token else {}),
                 "User-Agent": "bgmlikes/0.1 (anime recommendation prototype)",
             },
             timeout=30,

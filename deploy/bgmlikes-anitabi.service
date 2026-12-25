@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh bgmLikes Anitabi snapshot
+Wants=network-online.target
+After=network-online.target bgmlikes.service
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/bgmlikes
+ExecStart=/opt/bgmlikes/venv/bin/python -m scripts.update_anitabi
+TimeoutStartSec=30min
+UMask=0077

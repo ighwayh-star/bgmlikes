@@ -1,0 +1,16 @@
+[Unit]
+Description=bgmlikes Japanese learning reminder worker
+After=network-online.target bgmlikes.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/bgmlikes
+ExecStart=/opt/bgmlikes/venv/bin/python -m src.japanese.worker
+EnvironmentFile=/opt/bgmlikes/.env
+User=www-data
+Group=www-data
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

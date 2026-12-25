@@ -39,6 +39,8 @@ from src.images import CoverCache
 from src.recommender import Recommendation, Recommender
 from src.similar import similar_router
 from src.subject_store import SubjectStore
+from src.japanese.router import build_router as build_japanese_router, safe_return_path, enabled as japanese_enabled, DEVICE_COOKIE
+from src.japanese.store import LearningStore
 
 logger = logging.getLogger("bgmlikes")
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "collections.db"
@@ -239,8 +241,19 @@ def create_app() -> FastAPI:
             cached[1][subject_id] = {"state": state, "rate": rate}
 
     app = FastAPI(title="bgmlikes", version="0.1")
-
     app.include_router(similar_router(recommender, DB_PATH))
+    from .pilgrimage import register_map
+    register_map(app, DB_PATH.parent / "pilgrimage.db", lambda req: _session_from_request(req, auth), site_blocked)
+    learning = None
+    if japanese_enabled():
+        learning = LearningStore(load_optional("JAPANESE_DB_PATH") or str(DB_PATH.parent / "japanese.db"))
+        app.include_router(build_japanese_router(auth, learning))
+        app.state.japanese = learning
+
+    @app.get("/api/japanese/availability")
+    def japanese_availability():
+        return {"enabled": japanese_enabled()}
+
     app.add_middleware(BangumiCORS)
 
     @app.get("/v1/health")
@@ -280,7 +293,7 @@ def create_app() -> FastAPI:
 
     # ---- OAuth 登录 ----
     @app.get("/auth/login")
-    def auth_login(request: Request):
+    def auth_login(request: Request, next: str = "/likes"):
         """开始登录：生成 state，302 跳 Bangumi 授权页。未配置则 503。"""
         if not oauth_configured():
             raise HTTPException(status_code=503,
@@ -289,6 +302,8 @@ def create_app() -> FastAPI:
         resp = RedirectResponse(authorize_url(state), status_code=302)
         # state 存短期 cookie（供 callback 校验 CSRF）
         resp.set_cookie("oauth_state", state, max_age=600, httponly=True, samesite="lax")
+        resp.set_cookie("oauth_return", state + "|" + safe_return_path(next), max_age=600,
+                        httponly=True, samesite="lax", secure=request.url.scheme == "https")
         return resp
 
     @app.get("/auth/callback")
@@ -310,10 +325,13 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=502, detail="未能获取 Bangumi 用户名")
         auth.upsert_user(tok.user_id, username, tok)
         sess = auth.create_session(tok.user_id)
-        resp = RedirectResponse("/likes", status_code=302)
+        return_cookie = request.cookies.get("oauth_return", "").split("|", 1)
+        return_path = safe_return_path(return_cookie[1]) if len(return_cookie) == 2 and return_cookie[0] == state else "/likes"
+        resp = RedirectResponse(return_path, status_code=302)
         _set_session_cookie(resp, sess.token,
                             secure=request.url.scheme == "https")
         resp.delete_cookie("oauth_state")
+        resp.delete_cookie("oauth_return")
         return resp
 
     @app.get("/auth/me")
@@ -328,6 +346,11 @@ def create_app() -> FastAPI:
     def auth_logout(request: Request) -> dict:
         sess = _session_from_request(request, auth)
         if sess is not None:
+            if learning is not None:
+                try:
+                    learning.pause_device(sess.user_id, request.cookies.get(DEVICE_COOKIE))
+                except Exception:
+                    logger.exception("暂停学习通知失败；仍执行原站退出")
             auth.delete_session(sess.token)
         resp = Response('{"ok":true}', media_type="application/json")
         _clear_session_cookie(resp)

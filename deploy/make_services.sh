@@ -8,10 +8,14 @@ APP_DIR="/opt/bgmlikes"
 echo "==> 安装 systemd 服务 bgmlikes.service"
 install -o www-data -g www-data -d "$APP_DIR/data"
 install -m 644 "$APP_DIR/deploy/bgmlikes.service" /etc/systemd/system/bgmlikes.service
+install -m 644 "$APP_DIR/deploy/bgmlikes-anitabi.service" "$APP_DIR/deploy/bgmlikes-anitabi.timer" /etc/systemd/system/
 # data/ 里的 sqlite 要让 www-data 可写
 chown -R www-data:www-data "$APP_DIR/data"
+install -m 644 "$APP_DIR/deploy/bgmlikes-personal.service" "$APP_DIR/deploy/bgmlikes-personal.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now bgmlikes
+systemctl enable --now bgmlikes-anitabi.timer
+systemctl enable --now bgmlikes-personal.timer
 systemctl status bgmlikes --no-pager || true
 
 echo "==> 配置 Caddyfile（$DOMAIN → 127.0.0.1:8000，自动 HTTPS）"
