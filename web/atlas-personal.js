@@ -7,7 +7,22 @@ const today = () => {
   const d = new Date();
   return new Date(+d - d.getTimezoneOffset()*60000).toISOString().slice(0,10);
 };
+function updateMapStatuses() {
+  const statuses = new Map();
+  const add = (keys, bit) => {
+    for (const key of keys) statuses.set(key, (statuses.get(key) || 0) | bit);
+  };
+  add(state.heart, 1);
+  add(state.check, 2);
+  for (const itinerary of state.plans) add(itinerary.ids, 4);
+  map.statuses = statuses;
+  if (ready) {
+    updateDots(true);
+    layoutScenes();
+  }
+}
 function startJournal() {
+  updateMapStatuses();
   state.visits ||= {};
   if (!viewer.uid) return;
   revision = state._sync?.revision || 0;
@@ -25,9 +40,11 @@ function startJournal() {
   setInterval(() => { if (!document.hidden) syncJournal(); }, 30000);
 }
 function saveJournal() {
+  updateRegionStats();
   generation++;
   dirty = !!viewer.uid;
   localJournal();
+  updateMapStatuses();
   updateStatus();
   if (dirty) syncJournal();
 }
@@ -41,6 +58,8 @@ function updateStatus() {
   if ($("journal").open) openJournal();
 }
 function refreshJournal() {
+  updateMapStatuses();
+  updateRegionStats();
   if (!trip()) plan = 0;
   if (["heart","check","route"].includes(mode)) { draw(); panel(); }
   if (current) card(current);
@@ -58,7 +77,8 @@ function applyCollections(remote, imported=false) {
     storeLocal(profileKey+":details:"+kind, Object.fromEntries(entries.map(e=>[e.subject_id,e.state])));
     for (const entry of entries) auto.set(entry.subject_id,{subject_type:+kind,state:entry.state});
   }
-  if (mine && !filter) draw();
+  if ((mine || mode === "film") && !filter) draw();
+  if (mine && region) regionList();
   if (mode === "film") renderLibrary();
 }
 async function setSubscription(enabled) {
@@ -223,7 +243,7 @@ $("journal").onclick = e => {
     if (a!=="close") switchMode(a);
   }
   if (a==="login") { $("journal").close(); openAccount(); }
-  if (a==="library") { $("journal").close(); switchMode("film"); shelfTab="mine"; renderLibrary(); openLibrarySettings(true); }
+  if (a==="library") { $("journal").close(); switchMode("film"); openLibrarySettings(true); }
   if (a==="logout") logoutAtlas();
   if (a==="retry") { syncJournal(); updateStatus(); }
   if (a==="backup") {

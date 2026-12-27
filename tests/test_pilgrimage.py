@@ -186,3 +186,30 @@ def test_claim(client,tmp_path):
     client.cookies.clear()
     client.cookies.set("test_uid","7")
     assert client.get("me").json()=={}
+
+def test_batch_preferences(client):
+    pref = {"action":"include", "visible":True}
+    changes = {"12":pref,"45":{"action":"auto","visible":False}}
+    body = {"owner":0,"changes":changes}
+    assert client.put("preferences/batch", json=body).status_code == 401
+    register(client,"batchuser")
+    assert client.put("preferences/batch", json=body).status_code == 409
+    body["owner"]=client.get("me").json()["uid"]
+    assert client.put("preferences/batch", json=body).is_success
+    assert client.get("me").json()["prefs"] == changes
+    body["changes"]={"12":dict(pref,visible=False),"0":pref}
+    assert client.put("preferences/batch", json=body).status_code == 400
+    assert client.get("me").json()["prefs"] == changes
+
+def test_japan_assets_and_range(client, tmp_path, monkeypatch):
+    assert client.get("http://testserver/atlas/japan").status_code == 200
+    assert client.get("http://testserver/atlas-japan/atlas-japan.js").status_code == 200
+    monkeypatch.setattr("src.pilgrimage.WEB", tmp_path / "web")
+    directory = tmp_path / "data/tokyo/japan"
+    directory.mkdir(parents=True)
+    (directory / "japan.pmtiles").write_bytes(b"PMTiles-test")
+    (directory / "private.db").write_bytes(b"private")
+    result = client.get("http://testserver/atlas-japan/japan.pmtiles", headers={"Range": "bytes=0-6"})
+    assert result.status_code == 206 and result.content == b"PMTiles"
+    assert result.headers["content-range"] == "bytes 0-6/12"
+    assert client.get("http://testserver/atlas-japan/private.db").status_code == 404

@@ -28,11 +28,24 @@ def test_revision_and_history(tmp_path):
         db.execute("INSERT INTO works VALUES(123,0,?)",
                    (json.dumps(snapshot(1, range(10))["bangumis"][0]),))
     assert client.get("atlas?full=true").json()["modified"] == 1
+    compact = "atlas?full=true&compact=true"
+    first = client.get(compact, headers={"Accept-Encoding":"br"})
+    assert first.headers["Content-Encoding"] == "br"
+    assert first.json()["modified"] == 1
+    conditional = {"If-None-Match":first.headers["etag"]}
+    again = client.get(compact, headers=conditional)
+    assert again.status_code == 304 and not again.content
+    for encoding in ("gzip","identity"):
+        fallback = client.get(compact, headers={"Accept-Encoding":encoding})
+        assert fallback.json() == first.json()
     result = apply_update(path, snapshot(2, range(1, 11)))
     assert result["archived"] == 1
     with closing(sqlite3.connect(result["backup"])) as backup:
         assert backup.execute("SELECT version FROM snapshot").fetchone() == (1,)
     data = client.get("atlas?full=true").json()
+    changed = client.get(compact, headers=conditional)
+    assert changed.status_code == 200 and changed.headers["etag"] != first.headers["etag"]
+    assert changed.json()["history"][0]["points"][0]["id"] == "0"
     assert data["modified"] == 2
     assert [p["id"] for p in data["history"][0]["points"]] == ["0"]
     assert data["works"] == client.get("atlas").json()

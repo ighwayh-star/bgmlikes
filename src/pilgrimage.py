@@ -1,6 +1,9 @@
 """Public collection reads, shared Anitabi cache and private map overrides."""
 import gzip
+import hashlib
 import json
+import re
+from zipfile import ZipFile
 import sqlite3
 import threading
 import time
@@ -9,9 +12,10 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
+import brotli
 from fastapi import HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .bangumi_api import BangumiAPI
 from .config import load_optional
@@ -26,6 +30,11 @@ class Preference(BaseModel):
     owner: int | None = None
     action: Literal["auto", "include", "exclude"]
     visible: bool
+
+
+class PreferenceBatch(BaseModel):
+    owner: int
+    changes: dict[int, Preference] = Field(min_length=1, max_length=10000)
 
 
 class Landmarks:
@@ -136,9 +145,19 @@ def register_map(app, path, session, blocked):
     def page():
         return FileResponse(WEB / "map.html")
 
+    @app.get("/atlas/japan")
     @app.get("/atlas")
     def atlas_page():
         return FileResponse(WEB / "atlas.html")
+
+    @app.get("/atlas-japan/{name}")
+    def japan_asset(name: str):
+        if name in {"atlas-japan.js", "style.js"}:
+            return FileResponse(WEB / "tokyo" / name, media_type="text/javascript")
+        directory = WEB.parent / "data" / "tokyo" / "japan"
+        if name not in {"japan.pmtiles", "coverage.json", "pmtiles.js", "maplibre-gl.js", "maplibre-gl.css"} or not (directory / name).is_file():
+            raise HTTPException(404, "全国地图资源尚未生成")
+        return FileResponse(directory / name)
 
     @app.get("/atlas-library.js")
     def atlas_library():
@@ -151,6 +170,26 @@ def register_map(app, path, session, blocked):
     @app.get("/atlas-google.js")
     def atlas_google():
         return FileResponse(WEB / "atlas-google.js", media_type="text/javascript")
+
+    @app.get("/atlas-regions.js")
+    def atlas_regions():
+        return FileResponse(WEB / "atlas-regions.js", media_type="text/javascript")
+
+    @app.get("/atlas-batch.js")
+    def atlas_batch():
+        return FileResponse(WEB / "atlas-batch.js", media_type="text/javascript")
+
+    @app.get("/atlas-regions/{code}.json")
+    def region_shape(code: str):
+        if not re.fullmatch(r"index|[0-9]{2}(?:[0-9]{3}|c[0-9]+)?", code):
+            raise HTTPException(404)
+        try:
+            with ZipFile(WEB / "atlas-regions.zip") as archive:
+                body = archive.read(code + ".json")
+        except (FileNotFoundError, KeyError):
+            raise HTTPException(404)
+        return Response(body, media_type="application/json",
+                        headers={"Cache-Control": "public, max-age=86400"})
 
     @app.get("/v1/pilgrimage/map-config")
     def map_config(response: Response):
@@ -170,14 +209,17 @@ def register_map(app, path, session, blocked):
     atlas_cache = {}
 
     @app.get("/v1/pilgrimage/atlas")
-    def atlas(request: Request, full: bool = False):
+    def atlas(request: Request, full: bool = False, compact: bool = False):
         # One compressed public dataset per database revision, no user preferences.
+        accepted = {item.strip().lower() for item in request.headers.get("accept-encoding", "").split(",")}
+        encoding = "br" if compact and "br" in accepted else "gzip"
+        variant = (full, compact, encoding)
         with atlas_lock:
             stamp = path.stat().st_mtime_ns
             if stamp not in atlas_cache:
                 atlas_cache.clear()
                 atlas_cache[stamp] = {}
-            if full not in atlas_cache[stamp]:
+            if variant not in atlas_cache[stamp]:
                 with closing(sqlite3.connect(path)) as db:
                     db.execute("BEGIN")
                     ids = [sid for sid, in db.execute(
@@ -187,13 +229,24 @@ def register_map(app, path, session, blocked):
                     history = [json.loads(raw) for sid, raw in db.execute(
                         "SELECT id,payload FROM atlas_history") if sid not in blocked]
                     version = db.execute("SELECT max(version) FROM snapshot").fetchone()[0]
+                if compact:
+                    for work in data + history:
+                        for point in work["points"]:
+                            for field in ("originLink", "uid", "density", "isFolder", "fid", "mid"):
+                                point.pop(field, None)
                 payload = {"works": data, "history": history, "modified": version} if full else data
                 encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
-                atlas_cache[stamp][full] = gzip.compress(encoded, compresslevel=3)
-            body = atlas_cache[stamp][full]
-        headers = {"Vary": "Accept-Encoding", "Cache-Control": "private, no-cache"}
-        if "gzip" in request.headers.get("accept-encoding", ""):
-            headers["Content-Encoding"] = "gzip"
+                body = (brotli.compress(encoded, quality=5) if encoding == "br"
+                        else gzip.compress(encoded, compresslevel=5, mtime=0))
+                etag = 'W/"' + hashlib.sha256(encoded).hexdigest() + '"'
+                atlas_cache[stamp][variant] = body, etag
+            body, etag = atlas_cache[stamp][variant]
+        headers = {"Vary": "Accept-Encoding", "Cache-Control": "private, no-cache", "ETag": etag}
+        validators = request.headers.get("if-none-match", "").split(",")
+        if any(v.strip().removeprefix("W/") in ("*", etag[2:]) for v in validators):
+            return Response(status_code=304, headers=headers)
+        if encoding in accepted:
+            headers["Content-Encoding"] = encoding
         else:
             body = gzip.decompress(body)
         return Response(body, media_type="application/json", headers=headers)
@@ -210,6 +263,21 @@ def register_map(app, path, session, blocked):
             rows = db.execute("SELECT sid,action,visible FROM prefs WHERE uid=?", (user.user_id,))
             return dict(username=user.username, uid=user.user_id, accountId=user.id, source=row[0] if row else "",
                         prefs={sid: dict(action=a, visible=bool(v)) for sid, a, v in rows})
+
+    @app.put("/v1/pilgrimage/preferences/batch")
+    def save_batch(request: Request, body: PreferenceBatch):
+        user = session(request)
+        if not user:
+            raise HTTPException(401, "请重新登录")
+        if body.owner != user.user_id:
+            raise HTTPException(409, "账号已切换，请刷新页面")
+        if any(not 0 < sid < 2**31 for sid in body.changes):
+            raise HTTPException(400)
+        with closing(sqlite3.connect(private)) as db, db:
+            db.executemany("REPLACE INTO prefs VALUES(?,?,?,?)",
+                           [(user.user_id, sid, pref.action, pref.visible)
+                            for sid, pref in body.changes.items()])
+        return {"ok": True}
 
     @app.put("/v1/pilgrimage/preferences/{sid}")
     def save(request: Request, sid: int, body: Preference):

@@ -7,7 +7,7 @@ bgmLikes 可以用你的 Bangumi 公开收藏推荐下一部动画，也能把�
 | 想做什么 | 入口 | 账号要求 |
 | --- | --- | --- |
 | 找下一部动画 | [个性化推荐](https://bgmhiway.asia/likes) · [每日放送](https://bgmhiway.asia/daily) | 浏览无需登录，推荐可输入 Bangumi 用户名 |
-| 查取景地、规划旅行 | [圣地巡礼地图](https://bgmhiway.asia/atlas) | 游客可浏览和本地记录，跨设备同步使用独立巡礼账号 |
+| 查取景地、规划旅行 | [日本自建底图](https://bgmhiway.asia/atlas/japan) · [Google 底图](https://bgmhiway.asia/atlas) | 游客可浏览和本地记录，跨设备同步使用独立巡礼账号 |
 | 给看过的动画评分 | [快速打分](https://bgmhiway.asia/rate) | Bangumi 授权登录后，评分会写回 Bangumi |
 | 学习日语、复习词汇 | [日语学习](https://bgmhiway.asia/japanese/) | 使用 Bangumi 授权登录 |
 
@@ -17,7 +17,9 @@ bgmLikes 可以用你的 Bangumi 公开收藏推荐下一部动画，也能把�
 
 ### 🗺️ 圣地巡礼地图
 
-以《孤独摇滚！》为例，在地图中搜索作品，选中后可以看到取景地的整体分布。点击地点分组放大到街区，或切换到「话数区分」按剧情查找。点地图上的截图可以放大查看，点空白处返回并保留当前视野。
+日本版使用 MapLibre 和自托管的 Protomaps 矢量瓦片，底图数据来自 [© OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)。浏览器按视野读取地图，无需连接 Google 地图服务。两个入口共用本站账号、作品和巡礼档案。日本以外的地点建议使用 Google 版。
+
+支持按行政区、商圈和巡礼区搜索，批量选择作品和地点，在地图上查看想去、到访和行程标记。以《孤独摇滚！》为例，在地图中搜索作品，选中后可以看到取景地的整体分布。点击地点分组放大到街区，或切换到「话数区分」按剧情查找。点地图上的截图可以放大查看，点空白处返回并保留当前视野。
 
 - **导入我的作品**　注册巡礼账号后，打开「我的 → 导入 Bangumi 作品」，填写公开用户名或 UID。导入范围包括「看过」「在看」的动画，以及已看完的书籍、游戏和影视作品。地图只展示能匹配到地标的作品。
 - **调整地图**　可以手动添加、移除或隐藏作品。截图预览默认随缩放在智能避让与全部预览之间切换，也可手动固定模式或只看地标。
@@ -89,7 +91,7 @@ python -m uvicorn src.api:app --host 127.0.0.1 --port 8000
 
 ### 启用巡礼地图
 
-1. 按[地图配置指南](docs/ATLAS_GOOGLE_MAPS.md)启用 Google Maps JavaScript API，在本机 `.env` 设置 `GOOGLE_MAPS_BROWSER_KEY` 和三个地图 ID。若使用上面的 8000 端口，请在网站来源限制中允许 `http://127.0.0.1:8000/*`。无需 Places API。
+1. 日本版按[全国底图说明](web/tokyo/README.md)准备数据和前端依赖，入口为 `/atlas/japan`。Google 版按[地图配置指南](docs/ATLAS_GOOGLE_MAPS.md)启用 Google Maps JavaScript API，在本机 `.env` 设置 `GOOGLE_MAPS_BROWSER_KEY` 和三个地图 ID。若使用上面的 8000 端口，请在网站来源限制中允许 `http://127.0.0.1:8000/*`。无需 Places API。
 2. 启动服务以初始化数据库，另开终端执行 `python -m scripts.update_anitabi`，完成后刷新 [本地地图](http://127.0.0.1:8000/atlas)。地图数据更新保留已下线地点的历史引用。
 3. Linux 服务器可按[部署指南](deploy/README.md)启用两个 systemd 定时器。`bgmlikes-anitabi.timer` 每天 04:00 检查地图更新，`bgmlikes-personal.timer` 每 5 分钟检查到期的收藏订阅，并每天备份个人库，保留最近 14 份。
 

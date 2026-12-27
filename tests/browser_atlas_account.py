@@ -53,13 +53,25 @@ if __name__=="__main__":
                 if step=="register":
                     t.wait_for_selector("#atlasAccount code")
                     t.click("#atlasAccount .primary")
-                t.wait_for_function("ready && viewer.username==='testuser'")
+                t.wait_for_function("typeof ready !== 'undefined' && ready && viewer.username==='testuser'")
+                if step=="register":
+                    t.evaluate("""() => addWorks([123,456].map(id=>({
+                        id, title:"Test "+id, points:[{id:"a",geo:[35,139],color:"#111111"}]
+                    })))""")
+                    t.click("nav [data-a=film]")
+                    t.click("#libraryActions button")
+                    t.click("#pickTools [data-a=begin]")
+                    t.click("#pickTools [data-a=all]")
+                    t.click("#pickActions [data-a=include]")
+                    t.wait_for_function("!batch && included(123) && included(456)")
+                else:
+                    assert t.evaluate("included(123) && included(456)")
                 t.click("nav [data-a=account]")
                 t.click("#journal [data-a=library]")
                 assert t.is_visible("#source")
                 t.click("nav [data-a=account]")
                 t.click("#journal [data-a=logout]")
-                t.wait_for_function("ready && !viewer.uid")
+                t.wait_for_function("typeof ready !== 'undefined' && ready && !viewer.uid")
             b.close()
             print("Register, login, library, logout OK")
     finally:

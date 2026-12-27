@@ -1,5 +1,11 @@
 # 部署到公网服务器
 
+## 日本自建底图
+
+`/atlas/japan` 与 `/atlas` 共用后端。先按[构建说明](../web/tokyo/README.md)在本地生成全国底图并运行 `python web/tokyo/assets.py`，再将 `data/tokyo/japan/` 下的 `japan.pmtiles`、`coverage.json`、`maplibre-gl.js`、`maplibre-gl.css` 和 `pmtiles.js` 放入服务器同一相对路径。文件需让 www-data 可读。应用从 web/tokyo 加载样式和适配器，无需在服务器开启 8795 端口。
+
+底图约 2.68 GB，独立于巡礼地标的每日同步。更新时在暂存目录验证 SHA-256，保留旧版以便回滚，维护窗口内成套更新底图和 coverage.json。反向代理必须保留 Range 和 Content-Range。可执行 `curl -sS -r 0-126 -D - -o /dev/null https://bgmhiway.asia/atlas-japan/japan.pmtiles` 检查返回码 206 和 127 字节响应。勿将整个 data 目录公开为静态目录。
+
 ## 巡礼账号和定时更新
 
 地图使用独立的用户名和密码。注册和重置时仅显示一次恢复码。服务器保存 Argon2id 密码哈希、恢复码摘要和有效期 30 天的会话摘要。其他站点模块的 OAuth 登录不授予巡礼档案访问权。只有仍有有效旧站会话且有旧档案的用户可以在注册时勾选一次性接续。公开收藏来源并非身份凭证。

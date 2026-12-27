@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,"><title>东京巡礼 · 矢量地图试验版</title>
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>
+body{margin:0;color:#1c2942;font:14px "Microsoft YaHei",sans-serif}
+#map{position:absolute;inset:0}
+aside,footer{position:absolute;left:20px;background:white;border-radius:16px;box-shadow:0 3px 20px #25324d22;padding:14px 16px}
+aside{top:20px}footer{bottom:32px;font-size:12px;pointer-events:none}
+header,nav{display:flex;align-items:center;gap:5px}
+header{gap:12px;margin-bottom:12px}strong{font-size:18px;margin-right:auto}
+strong:before{content:'◉';color:#dc3268;margin-right:6px}
+label{font-size:13px;cursor:pointer}input{accent-color:#db3269;vertical-align:-2px}
+button{border:none;background:#f3f5f8;color:#41506a;border-radius:9px;padding:8px 13px;font:inherit;cursor:pointer}
+button:hover{background:#ffeaf1}button.active{background:#da3167;color:white}
+.maplibregl-popup-content{border-radius:13px;overflow:hidden;padding:0;font:14px/1.55 "Microsoft YaHei",sans-serif}
+.maplibregl-popup-content img{width:100%;height:162px;object-fit:contain;display:block}
+.maplibregl-popup-close-button{background:white;border-radius:50%;top:6px;right:6px;width:24px;height:24px;font-size:18px}
+article{padding:10px 28px 12px 14px}small{display:block;color:#66738d;margin-top:3px}
+@media(max-width:570px){aside{top:10px;left:10px;right:10px;padding:12px}button{padding:8px 0;flex:1;font-size:13px}footer{bottom:40px;left:10px;padding:9px}}
+.loading{background:#f6f7fa;display:grid;place-items:center;color:#738299;height:162px}
+.maplibregl-popup-content{width:min(288px,80vw)}
+.maplibregl-popup-close-button{padding:0;line-height:24px}
+.maplibregl-ctrl-attrib{font-size:10px}
+</style></head><body>
+<div id="map"></div>
+<aside><header><strong>东京巡礼</strong><label><input type="checkbox" checked id="shops">商家标注</label><label><input type="checkbox" checked id="scenes">巡礼点</label></header><nav></nav></aside>
+<footer>正在读取本地地图…</footer>
+<script src="maplibre-gl.js"></script><script src="pmtiles.js"></script><script src="style.js"></script><script src="map.js"></script>
+</body></html>

@@ -3,7 +3,35 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:,">
     <title>巡礼地图 · bgmLikes</title>
+
+    <link rel="preload" as="script" href="/atlas-google.js?v=local-1">
+    <link rel="preload" as="script" href="/atlas-library.js?v=status-1">
+    <link rel="preload" as="script" href="/atlas-regions.js?v=batch-1">
+    <link rel="preload" as="script" href="/atlas-batch.js?v=batch-1">
+    <link rel="preload" as="script" href="/atlas-personal.js?v=status-1">
+    <script>
+      // Start the large public snapshot while the HTML and map SDK are loading.
+      // Only the snapshot may be reused after HTTP revalidation.
+      function startRead(route, options) {
+        return fetch("/v1/pilgrimage/" + route, options).then(response => {
+          if (!response.ok) throw Error("加载失败 " + response.status);
+          return response.json();
+        }).then(data => ({data}), error => ({error}));
+      }
+      const localJapan = location.pathname === "/atlas/japan";
+      const initialConfig = localJapan ? Promise.resolve({data:{
+        minimalMapId:"minimal", mapId:"adaptive", detailedMapId:"detailed"
+      }}) : startRead("map-config", {cache:"no-store"});
+      const initialOwner = startRead("me", {cache:"no-store"});
+      const initialAtlas = startRead("atlas?full=true&compact=true", {cache:"no-cache"});
+      async function readInitial(pending) {
+        const {data,error} = await pending;
+        if (error) throw error;
+        return data;
+      }
+    </script>
     <style>
       * {
         box-sizing: border-box;
@@ -213,6 +241,13 @@
         min-width: 0;
         position: relative;
       }
+      #map .atlas-local {position:absolute;inset:0;isolation:isolate}
+      #map .atlas-local .maplibregl-ctrl-bottom-right {bottom:24px}
+      #map .atlas-local .maplibregl-ctrl-bottom-left {z-index:2}
+      #map .atlas-local .maplibregl-ctrl-attrib a {background:none;padding:0;color:inherit}
+      #map .atlas-local .atlas-overlay {font:14px/1.5 "Microsoft YaHei",sans-serif}
+      #map .atlas-local .maplibregl-ctrl button {padding:0}
+      #map .atlas-local .maplibregl-ctrl-attrib {font-size:10px}
       .atlas-overlay {
         position: absolute;
         top: 0;
@@ -712,6 +747,15 @@
         }
       }
 
+      .scene-status {
+        position:absolute; top:-8px; left:-6px; height:20px; z-index:2;
+        background-size:100% 100%; pointer-events:none; font-size:0;
+        filter:drop-shadow(0 1px 2px #17243d38);
+      }
+      .scene-preview.is-selected .scene-status {top:6px;left:6px}
+      .scene-preview.picked .scene-status {top:auto;bottom:-7px}
+      #statusLegend {display:flex;gap:12px;margin:0 0 7px;color:#41536d;font-size:12px}
+      #statusLegend span {display:flex;align-items:center;gap:4px}
       .scene-preview[data-count]::before {
         content: attr(data-count);
         position: absolute;
@@ -813,6 +857,23 @@
       }
       .work-badge b {
         font-size: 17px;
+      }
+      .work-heading { display:flex; align-items:center; gap:8px; }
+      #tools #workAdd {
+        position:relative; flex:none; padding:4px 10px; line-height:18px;
+        border:1px solid #fac4d5; border-radius:16px; background:#fff1f6;
+        color:#bb2455; font-size:12px; font-weight:650; white-space:nowrap;
+      }
+      #tools #workAdd[aria-disabled=true] {
+        background:#f3f6fa; border-color:#e3e9f1; color:#566579; cursor:default;
+      }
+      #tools #workAdd[aria-disabled=false]:is(:hover,:focus-visible) {
+        background:#c52d5e; border-color:#c52d5e; color:white;
+      }
+      #workAdd:is(:hover,:focus-visible)::after {
+        content:attr(data-tip); position:absolute; z-index:5; right:0; top:calc(100% + 5px);
+        background:#26334a; color:white; border-radius:6px; padding:5px 9px;
+        font-size:12px; font-weight:500; box-shadow:0 3px 10px #18274024; pointer-events:none;
       }
       .segmented {
         display: flex;
@@ -1039,19 +1100,52 @@
       @media (prefers-reduced-motion: no-preference) {
         #pointMenu:not([hidden]) { animation: reveal-shot 110ms ease-out; }
       }
-      #tools .segmented button, #library .tabs button {
+      #tools .segmented button {
         background: none; border: 0; border-radius: 0;
         color: #606c81; padding: 8px 0; font-size: 13px;
       }
-      #tools .segmented .on, #library .tabs .on {
+      #tools .segmented .on {
         box-shadow: inset 0 -2px var(--accent, var(--rose));
         color: #202632; font-weight: 650;
       }
-      #tools .segmented button:hover, #library .tabs button:hover { color: var(--rose); }
-      #library .tabs { gap: 16px; margin: 0; }
+      #tools .segmented button:hover { color: var(--rose); }
+      nav [data-a=film] {width:54px;white-space:nowrap}
+      .region-info {display:grid;grid-template-columns:1fr auto;gap:4px;align-items:center}
+      .region-info b {color:#203c70;font-size:16px}
+      .region-info button {color:#205dbe;background:#edf4ff;padding:6px 10px;font-size:12px}
+      .region-info small,.region-info div {grid-column:1/-1;font-size:12px}
+      .region-info a {color:inherit;text-decoration:underline}
+      .region-work summary {cursor:pointer}
+      .region-work summary::after {content:"›";font-size:20px;color:#60728b;margin-left:auto}
+      .region-work[open] summary::after {transform:rotate(90deg)}
+      .region-work[open] {background:#f6f9fe}
+      .region-work > div > button:first-child {color:#205dbe;font-size:13px}
+      .row.result.region-hit svg {color:#246bd6;background:#ebf3ff;padding:8px;width:36px;height:36px;border-radius:12px}
+      #bar .scope {gap:8px;white-space:nowrap}
+      .scope i {display:block;width:29px;height:17px;background:#929eb0;border-radius:12px;padding:3px}
+      .scope i::before {content:"";display:block;width:11px;height:11px;border-radius:50%;background:white}
+      .scope[aria-checked=true] i {background:var(--rose)}
+      .scope[aria-checked=true] i::before {margin-left:auto}
+      #libraryActions {display:none}
+      aside.manage:not(.fold) #libraryActions {display:flex}
+      #libraryActions button,#library .filter-line button {display:flex;align-items:center;gap:3px;
+        font-size:13px;font-weight:600;padding:6px 9px;background:#ffedf3;color:#bb2455}
+      #libraryActions svg {width:15px;height:15px}
+      #library .filter-line {padding:4px 0 10px;gap:5px;border-bottom:1px solid #edf0f4;flex-wrap:wrap}
+      #library .filter-line small {color:#56637a}
+      #library .filter-line button {font-size:12px;padding:5px 8px}
+      #library .filter-line button:disabled {color:#808ba0;background:#f4f6f9;cursor:default}
+      #library .filter-line button:hover:not(:disabled),#libraryActions button:hover {background:#fbdce7}
+      #library .filter-line select {color:#45546d}
+      #library .settings {margin-bottom:8px}
+      #library .settings .lib-actions {margin-bottom:3px}
+      #library .settings #personalStatus {margin:0 0 5px}
+      aside.manage #manageLibrary[aria-expanded=true] {color:var(--rose);background:#ffedf3}
+      .empty-library {padding:32px 14px;text-align:center;color:#66748a}
+      .empty-library strong {display:block;font-size:16px;color:#243047;margin-bottom:6px}
+      .empty-library button {margin-top:14px}
       #library .filter-line { display: flex; align-items: center; justify-content: space-between; }
       #library .filter-line select { width: auto; font-size: 12px; padding: 4px; background: white; }
-      #library .tabs [data-a="apply"] { margin-left: auto; color: var(--rose); }
       #library .settings { padding: 2px 10px; background: #f6f7fa; border-radius: 8px; }
       #library .settings input { background: white; }
       #library .settings button:not(.primary) { background: transparent; padding: 5px; }
@@ -1073,6 +1167,10 @@
         aside.manage.fold header { padding: 5px 10px; }
         aside.manage.fold #manageLibrary { display: none; }
         aside.fold .search { cursor: text; }
+      }
+      @media (max-width:360px) {
+        aside.manage header > .flex { gap: 3px; white-space: nowrap; flex-wrap: wrap; }
+        aside.manage #libraryActions button, aside.manage #manageLibrary, aside.manage #fold { padding-inline: 4px; }
       }
       .journal {width:min(390px,92vw);padding:22px;border:none;border-radius:18px;color:#253148;box-shadow:0 16px 60px #15223433}
       .journal::backdrop {background:#10284450}
@@ -1161,6 +1259,45 @@
       #atlasAccount [role=alert] {color:#b4214d;font-size:13px}
       #atlasAccount .claim {display:block;padding:10px;background:#fff1f6;border-radius:9px}
       #atlasAccount input[type=checkbox],#journal input[type=checkbox] {width:auto}
+      #pickTools:not([hidden]),#pickActions:not([hidden]) {display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:3px 12px;font-size:13px}
+      #pickTools button,#pickActions button,#pickDialog button {font-size:13px;color:#285fae;padding:6px 9px;border-radius:9px;background:#edf4ff;white-space:nowrap}
+      #pickTools strong {margin-right:auto;color:#1f508f}
+      #pickTools button[data-a=cancel] {color:#596980;background:none}
+      #pickActions:not([hidden]) {border-top:1px solid #e5ebf2;justify-content:center;padding:10px 7px;flex-wrap:wrap}
+      #pickActions button {flex:auto;display:flex;align-items:center;justify-content:center;gap:4px;padding:9px 5px}
+      #pickActions svg {width:16px;height:16px}
+      #pickActions button:disabled {opacity:.5}
+      #pickActions [data-a=compare] {color:white;background:#246bd6}
+      #pickActions [data-a=remove] {background:#fff0f3;color:#b32a4f}
+      #pickDialog button {display:block;width:100%;margin-top:9px;padding:11px;white-space:normal}
+      #pickDialog {max-height:75dvh;overflow:auto}
+      body[data-picking=works] #library .filter-line small {display:none}
+      .group-pick,aside.fold #pickTools,aside.fold #pickActions,body[data-picking] aside footer,
+      body[data-picking] #list .point-more,body[data-picking] #list .region-work > div > button:first-child,
+      body[data-picking] #list [data-a=up],body[data-picking] #list [data-a=down],
+      body[data-picking] #libraryActions,body[data-picking] #manageLibrary,body[data-picking] #library [data-a=apply],
+      body[data-picking] #library .lib-actions,body[data-picking] #workAdd {display:none!important}
+      body[data-picking=points] #list .group-pick {display:inline-block!important;width:17px;height:17px;margin:0 7px 0 0;accent-color:#246bd6;vertical-align:middle;cursor:pointer;flex:none}
+      body[data-picking] #list [data-pick-key] {cursor:pointer}
+      body[data-picking] #list [data-pick-key]::before {content:"";width:17px;height:17px;border:1px solid #afbed1;border-radius:5px;flex:none;display:grid;place-items:center;color:white;font-size:13px}
+      body[data-picking] #list .picked {background:#edf5ff}
+      body[data-picking] #list [data-pick-key].picked::before {content:"✓";background:#246bd6;border-color:#246bd6}
+      body[data-picking] #list .point-entry > .row {padding-right:4px}
+      body[data-picking] #list .shelf {padding:5px;border-radius:10px}
+      body[data-picking] #exitRegion {display:none}
+      .scene-preview.picked {outline:3px solid #246bd6}
+      .scene-preview.picked::after {content:"✓";position:absolute;top:0;right:0;bottom:auto;background:#246bd6;color:white;padding:1px 5px;border-radius:0 0 0 6px}
+      #bar.comparing {flex-wrap:nowrap;min-width:0}
+      .compare-strip {min-width:0;display:flex;overflow-x:auto;scrollbar-width:thin;gap:4px}
+      #bar .compare-strip button {display:flex;flex:none;align-items:center;gap:4px;background:#eef3fb;border-radius:16px;padding:3px 7px}
+      .compare-strip img {width:24px;height:24px;object-fit:cover;border-radius:50%}
+      .compare-strip span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:96px}
+      @media(max-width:770px){
+        body[data-picking] aside:not(.fold) {height:53dvh}
+        .compare-strip span {max-width:54px}
+        #pickTools:not([hidden]) {padding-block:1px}
+        #pickActions:not([hidden]) {padding-block:5px}
+      }
     </style>
   </head>
   <body>
@@ -1176,23 +1313,27 @@
       </form>
     </dialog>
     <input type="file" id="journalImport" accept=".json" hidden>
+    <dialog class="journal" id="pickDialog"></dialog>
     <aside>
       <header>
         <div class="flex">
-          <h1 id="title">探索地图</h1>
-          <button id="manageLibrary" aria-expanded="false" aria-controls="librarySettings">同步与管理</button>
+          <h1 id="title">地图</h1>
+          <div id="libraryActions"></div>
+          <button id="manageLibrary" aria-expanded="false" aria-controls="librarySettings">从bangumi导入</button>
           <button id="sceneSearch" aria-label="筛选地标" aria-expanded="false" aria-controls="q"></button>
           <button id="fold">收起</button>
         </div>
         <label class="search"
           ><span id="glass"></span
-          ><input type="search" id="q" placeholder="搜索作品、地标或城市"
+          ><input type="search" id="q" placeholder="搜索区域、作品或地标"
         /></label>
         <div id="library" hidden></div>
         <div class="actions" id="tools"></div>
         <div id="summary">正在载入巡礼数据…</div>
       </header>
+      <div id="pickTools" hidden></div>
       <div id="list"></div>
+      <div id="pickActions" hidden></div>
       <footer>
         <a href="https://navi.anitabi.cn/docs/api/" target="_blank">Anitabi</a
         ><a href="https://github.com/boiboif/anitabi-app" target="_blank"
@@ -1231,6 +1372,8 @@
             <label class="line">作品头像<input type="checkbox" name="avatars"></label>
             <label class="line">作品名称<input type="checkbox" name="titles"></label>
             <label class="line">巡礼地标<input type="checkbox" name="dots"></label>
+            <label class="line">个人标记<input type="checkbox" name="status"></label>
+            <div id="statusLegend"></div>
             <label class="line">取景地名称<input type="checkbox" name="sites"></label>
             <label class="line">作品范围遮罩<input type="checkbox" name="shade"></label>
             <label class="line">行程连线<input type="checkbox" name="route"></label>
@@ -1268,7 +1411,7 @@
       </div>
       <small id="hint">选择实景照片或允许使用相机，照片仅在本机处理。</small>
     </dialog>
-    <script src="/atlas-google.js?v=flight-3"></script>
+    <script src="/atlas-google.js?v=local-1"></script>
     <script>
       const $ = (id) => document.getElementById(id),
         esc = (s) =>
@@ -1331,6 +1474,9 @@
         const styles = [...panel.querySelectorAll("[data-style]")];
         const checks = [...panel.querySelectorAll("input")];
         const defaultStyle = ids.adaptive ? "adaptive" : "detailed";
+        $("statusLegend").innerHTML = journalSymbols.map(({bit,label})=>
+          '<span><img width="18" height="18" alt="" src="'+journalSprite(bit).url+'">'+label+'</span>'
+        ).join("");
         const defaults = { style: defaultStyle };
         for (const box of checks) defaults[box.name] = true;
         let prefs = {...defaults};
@@ -1341,7 +1487,7 @@
           for (const box of checks)
             if (typeof saved[box.name] === "boolean") prefs[box.name] = saved[box.name];
         } catch { /* Ignore invalid browser preferences. */ }
-        map = new AtlasMap($("map"), api, ids[prefs.style]);
+        map = new (localJapan ? api.JapanMap : AtlasMap)($("map"), api, ids[prefs.style]);
         function apply(save = true) {
           try {
             map.setStyle(ids[prefs.style]);
@@ -1361,13 +1507,14 @@
           const notes = {
             minimal: "保留道路和轨道交通，隐藏商家等兴趣点。",
             adaptive: "随地图放大逐步显示景点、学校、商店和餐饮。",
-            detailed: "使用 Google 详细底图，显示周边商家与设施。",
+            detailed: localJapan ? "显示更多商家、设施与建筑名称。" : "使用 Google 详细底图，显示周边商家与设施。",
           };
           $("styleNote").textContent = notes[prefs.style] +
             (styles.some(b => b.disabled) ? " 灰色选项尚未绑定云端 Map ID。" : "");
           if (ready) {
             layoutPortraits();
-            map.render();
+            updateDots(true);
+            layoutScenes();
           }
           if (save) storeLocal(storageKey, prefs);
         }
@@ -1404,8 +1551,8 @@
         apply(false);
       }
       const modes = {
-          explore: "探索",
-          film: "作品库",
+          explore: "地图",
+          film: "我的作品",
           heart: "想去",
           check: "到访",
           route: "行程",
@@ -1462,6 +1609,7 @@
         $("list").querySelector(".selected")?.classList.remove("selected");
         current = null;
         originalScene = null;
+        if (!filter && previews.size) layoutScenes();
         marker?.remove();
         $("detail").hidden = true;
       }
@@ -1572,6 +1720,7 @@
         }
       }
       function select(p, sequence = [], direction = 0) {
+        if (choosingPoints()) return flipPick(p.key);
         map.stopFlight();
         const switching = current && current !== p;
         stack = sequence;
@@ -1608,15 +1757,19 @@
         const z = Math.floor(map.getZoom());
         if (!force && lastZoom === z) return;
         lastZoom = z;
-        let points = subset;
-        if (z < 16 && subset.length > 200) {
+        const source = batch?.only || subset;
+        let points = source;
+        if (z < 16 && source.length > 200) {
+          const markerRank = point => map.picked?.has(point.key) ? 2 :
+            map.layers.status && map.statuses.has(point.key) ? 1 : 0;
           const cells = new Map(),
             scale = (512 * 2 ** z) / (z < 10 ? 13 : 10);
-          for (const p of subset) {
+          for (const p of source) {
             const key =
               Math.floor(p.xy.x * scale) + ":" + Math.floor(p.xy.y * scale);
             const old = cells.get(key);
-            if (!old || (p.priority || 0) > (old.priority || 0))
+            if (!old || markerRank(p) > markerRank(old) ||
+                (markerRank(p) === markerRank(old) && (p.priority || 0) > (old.priority || 0)))
               cells.set(key, p);
           }
           points = [...cells.values()];
@@ -1658,7 +1811,7 @@
           height = $("map").clientHeight;
         const small = innerWidth <= 770;
         if (
-          !filter &&
+          !filter && !region && !comparison &&
           (map.layers.avatars || map.layers.titles) &&
           ["explore", "film"].includes(mode) &&
           map.getZoom() < 14.5
@@ -1701,12 +1854,15 @@
         subset = ["explore", "film"].includes(mode)
           ? filter
             ? works.find((w) => w.id === filter).points
-            : mine
+            : mine || mode === "film"
               ? all.filter((p) => visibleWork(p.w))
               : all
           : ids(mode)
               .map((k) => byId.get(k))
               .filter(Boolean);
+        if (comparison) subset = [...comparison.ids].flatMap(id=>workIndex.get(id).points);
+        map.regionRings = region?.projected;
+        if (region) subset = subset.filter(region.contains);
         updateDots(true);
         layoutPortraits();
         // Wait until the camera settles before requesting screenshots at the new zoom.
@@ -1725,7 +1881,7 @@
         $("q").placeholder =
           mode === "film"
             ? "作品名、原名或 Bangumi ID"
-            : "搜索作品、地标或城市";
+            : comparison ? "筛选所选作品和地点" : "搜索区域、作品或地标";
         $("nav").innerHTML =
           '<a class="logo" href="/" title="bgmLikes">' +
           icon("pin") +
@@ -1733,22 +1889,24 @@
           Object.keys(modes)
             .map((m) => btn(m, modes[m], m, m === mode))
             .join("") +
-          btn("account", viewer.uid ? "我的" : "登录", "user", false) +
+          btn("account", viewer.uid ? "账号" : "登录", "user", false) +
           '<button id="railFold" aria-label="收起或展开侧栏" aria-expanded="true" data-a="fold">' + icon("collapse") + '</button>';
         $("title").textContent = {
-          explore: "地图探索",
-          film: "作品库",
+          explore: "地图",
+          film: "我的作品",
           heart: "想去的地方",
           check: "到访记录",
           route: "巡礼行程",
         }[mode];
+        $("bar").classList.toggle("comparing", !!comparison);
         $("bar").innerHTML =
           (filter
             ? btn("back", "返回") +
               '<select id="previewMode" aria-label="截图预览"><option value="auto">自适应</option><option value="smart">智能避让</option><option value="all">全部预览</option><option value="off">仅地标</option></select>'
-            : btn("all", "全部作品", "", !mine && mode === "explore") +
-              btn("mine", "我的作品", "", mine && mode === "explore")) +
-          btn("near", "附近", "near") +
+            : comparison ? comparisonBar() : mode === "explore" ? '<button class="scope" role="switch" aria-checked="'+mine+
+              '" data-a="scope"><i aria-hidden="true"></i>只看我的作品</button>' :
+              btn("map", "返回地图", "explore")) +
+          (mode === "explore" && !comparison ? btn("near", "附近", "near") : "") +
           btn("fit", "全览", "pin");
         $("tools").innerHTML =
           mode === "route"
@@ -1790,6 +1948,15 @@
       }
       function list() {
         if (filter) return renderScenes();
+        if (comparison) return comparisonList();
+        if (region && choosingPoints() && $("q").value.trim()) return searchNextRegion();
+        if (region) return regionList();
+        if (mode === "explore" && mine && !subset.length && !$("q").value.trim()) {
+          $("summary").textContent = "";
+          $("list").innerHTML = '<div class="empty-library"><strong>没有可显示的作品</strong>添加作品或勾选要显示的作品。<br>'+btn("manage","管理我的作品","",true)+'</div>';
+          $("list").querySelector("button").onclick = () => switchMode("film");
+          return;
+        }
         if (mode === "explore" && $("q").value.trim())
           return searchAtlas($("q").value.trim());
         if (mode === "film") {
@@ -1863,7 +2030,7 @@
               ? "换个关键词试试。"
               : mode === "explore"
                 ? "移动地图或点击全览。"
-                : "在探索地图中选择地点添加。") +
+                : "在地图中选择地点添加。") +
             "</p>";
         [...$("list").querySelectorAll(".row")].forEach((el, i) => {
           const p = rows[i];
@@ -1890,6 +2057,7 @@
             p.w ? selectFromList(p) : focusWork(p);
           };
         });
+        setCandidates(rows.map(p=>p.key));
         if (rows.length > limit) {
           $("list").insertAdjacentHTML("beforeend", btn("more", "加载更多"));
           $("list").lastChild.onclick = () => {
@@ -1899,7 +2067,12 @@
         }
       }
 
-      function switchMode(m, id = 0) {
+      function switchMode(m, id = 0, mixed = null) {
+        endBatch(false);
+        comparison = mixed;
+        $("pickTools").hidden = true;
+        regionRequest++;
+        region = null;
         let returnView;
         if (!id && filter && priorView) {
           returnView = priorView;
@@ -1915,7 +2088,7 @@
           external = [];
           shelfStatus = "";
           $("manageLibrary").setAttribute("aria-expanded", "false");
-          shelfTab = mine ? "mine" : "all";
+          shelfTab = "mine";
         }
         closeCard();
         fold(false);
@@ -1933,8 +2106,9 @@
       function focusWork(w) {
         if (!filter) {
           returnSearch =
-            mode === "explore" && $("q").value
-              ? { q: $("q").value, limit, scroll: $("list").scrollTop }
+            mode === "film" || (mode === "explore" && ($("q").value || region || comparison))
+              ? { mode, region, comparison, q: $("q").value, limit, scroll: $("list").scrollTop,
+                  shelfTab, shelfStatus, external, expanded: $("manageLibrary").getAttribute("aria-expanded")==="true" }
               : null;
         }
         grouping = "place";
@@ -1947,6 +2121,14 @@
         showExtent(w.points);
       }
       $("q").oninput = () => {
+        regionRequest++;
+        if (region) {
+          if (choosingPoints()) { limit=30; return searchNextRegion(); }
+          region = null;
+          closeCard();
+          draw();
+          panel();
+        }
         external = [];
         limit = 30;
         $("list").scrollTop = 0;
@@ -1966,17 +2148,27 @@
       };
       $("bar").onclick = (e) => {
         const a = e.target.closest("button")?.dataset.a;
-        if (a === "mine" || a === "all") {
-          setScope(a === "mine");
-          if (mine && !auto.size && !Object.keys(prefs).length) {
-            switchMode("film");
+        if (comparison) {
+          if (a === "leaveCompare") return leaveComparison();
+          if (a === "editCompare") return leaveComparison(true);
+          const id = +e.target.closest("button")?.dataset.removeWork;
+          if (id) {
+            if (comparison.ids.size === 1) return leaveComparison();
+            comparison.ids.delete(id);
+            if (choosingPoints()) for (const p of workIndex.get(id).points) batch.keys.delete(p.key);
+            closeCard();
+            draw();
+            panel();
             return;
           }
         }
+        if (a === "scope") return setScope(!mine);
+        if (a === "map") return switchMode("explore");
         if (a === "back") backToResults();
         if (a === "fit") {
           closeCard();
-          if (filter) showExtent(subset);
+          if (region) showExtent(region.bounds);
+          else if (filter) showExtent(subset);
           else fit(subset);
         }
         if (a === "near") {
@@ -2260,7 +2452,7 @@
       function setupMap(reason) {
         $("mapReason").textContent = reason;
         $("mapSetup").hidden = false;
-        $("summary").textContent = "等待 Google 地图配置";
+        $("summary").textContent = localJapan ? "本地底图加载失败" : "等待 Google 地图配置";
         document.querySelector("aside").inert = true;
         $("nav").inert = true;
       }
@@ -2269,24 +2461,27 @@
         setupMap("Google 地图鉴权失败，请检查密钥、网站限制和结算设置。");
       };
       async function start() {
-        const config = await requestJSON("map-config");
-        if (!config.key) return setupMap("服务端尚未配置 Google 地图。");
-        const api = await loadGoogleMaps(config.key).catch(error => {
+        const config = await readInitial(initialConfig);
+        if (!localJapan && !config.key) return setupMap("服务端尚未配置 Google 地图。");
+        const api = await (localJapan
+          ? import("/atlas-japan/atlas-japan.js").then(module=>module.loadJapan())
+          : loadGoogleMaps(config.key)).catch(error => {
           setupMap(error.message);
           return null;
         });
         if (!api || !$("mapSetup").hidden) return;
-        const owner = await requestJSON("me");
+        const owner = await readInitial(initialOwner);
         initDisplay(config, api, owner);
         const [data] = await Promise.all([
-          requestJSON("atlas?full=true"),
+          readInitial(initialAtlas),
           new Promise(resolve => {
             const timer = setTimeout(() => {
-              if ($("mapSetup").hidden) setupMap("地图未能完成加载，请检查网络和密钥配置后重试。");
+              if ($("mapSetup").hidden) setupMap(localJapan ? "请检查本地日本地图文件与 WebGL 支持。" : "地图未能完成加载，请检查网络和密钥配置后重试。");
               resolve();
             }, 25000);
-            api.event.addListenerOnce(map.native, "idle", () => {
+            map.whenReady(() => {
               clearTimeout(timer);
+              $("summary").textContent = "正在加载巡礼地标…";
               resolve();
             });
           }),
@@ -2299,6 +2494,7 @@
           : "暂无巡礼快照";
         initLibrary(owner);
         map.onSelect = p => {
+          if (batch?.kind === "works") return;
           if (p) select(p);
           else if (current) restoreScene();
         };
@@ -2310,9 +2506,10 @@
           updateDots();
           layoutPortraits();
           layoutScenes();
-          if (mode === "explore" && !filter && !$("q").value) list();
+          if (mode === "explore" && !filter && !region && !comparison && !$("q").value) list();
         };
         ready = true;
+        loadRegions();
         startJournal();
         $("displayControl").hidden = false;
         switchMode("explore");
@@ -2325,8 +2522,10 @@
         if (!all.length) toast("尚未导入地图快照");
       }
     </script>
-    <script src="/atlas-library.js?v=accounts-1"></script>
-    <script src="/atlas-personal.js?v=profile-1"></script>
+    <script src="/atlas-library.js?v=status-1"></script>
+    <script src="/atlas-regions.js?v=batch-1"></script>
+    <script src="/atlas-batch.js?v=batch-1"></script>
+    <script src="/atlas-personal.js?v=status-1"></script>
     <script>
       start().catch((e) => {
         console.error(e);

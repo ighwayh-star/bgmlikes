@@ -52,15 +52,23 @@ function included(id) {
   return action === "include" || (action !== "exclude" && auto.has(id));
 }
 function visibleWork(w) {
-  return !mine || (included(w.id) && prefs[w.id]?.visible !== false);
+  return (!mine && mode !== "film") || (included(w.id) && prefs[w.id]?.visible !== false);
 }
 function setScope(personal) {
+  const query = mode === "explore" ? $("q").value : "";
+  const collapsed = document.querySelector("aside").classList.contains("fold");
   mine = personal;
   storeLocal(profileKey + ":mine", mine);
+  if (region) {
+    closeCard();
+    draw();
+    panel();
+    return;
+  }
   switchMode("explore");
-  if (mine && !subset.length) toast("暂没有显示中的作品，去作品页同步或添加");
-  if (innerWidth <= 770) fold(true);
-  if (personal) revealPersonal();
+  if (query) { $("q").value = query; list(); }
+  if (subset.length && (collapsed || (innerWidth <= 770 && !query))) fold(true);
+  if (personal && !query) revealPersonal();
 }
 function revealPersonal() {
   if (!subset.length) return;
@@ -136,7 +144,7 @@ function buttonsFor(w) {
     '<div class="shelf" data-id="' +
     id +
     '">' +
-    (inList
+    (inList && !batch
       ? '<input aria-label="显示作品" type="checkbox" ' +
         (prefs[id]?.visible === false ? "" : "checked") +
         ">"
@@ -151,7 +159,7 @@ function buttonsFor(w) {
     "</b><small>" +
     esc(desc) +
     "</small></button>" +
-    (inList
+    (batch ? "" : inList
       ? btn("remove", "移除")
       : btn("add", excluded ? "恢复" : "＋ 添加", "", true)) +
     "</div>"
@@ -163,6 +171,19 @@ function openLibrarySettings(open) {
   if (open) $("source")?.focus();
 }
 $("manageLibrary").onclick = () => openLibrarySettings($("librarySettings").hidden);
+function showShelf(tab, query = "") {
+  endBatch(false);
+  shelfTab = tab;
+  external = [];
+  shelfStatus = "";
+  limit = 30;
+  $("q").value = query;
+  $("manageLibrary").setAttribute("aria-expanded","false");
+  renderLibrary();
+  $("list").scrollTop = 0;
+  if (tab === "all") $("q").focus();
+}
+$("libraryActions").onclick = () => showShelf(shelfTab === "mine" ? "all" : "mine");
 function renderLibrary() {
   if (mode !== "film") return;
   const q = $("q").value.trim().toLowerCase();
@@ -174,6 +195,10 @@ function renderLibrary() {
   const expanded = $("manageLibrary").getAttribute("aria-expanded") === "true";
   const sourceInput = expanded ? $("source")?.value ?? sourceName : sourceName;
   const personal = shelfTab === "mine" && !external.length;
+  $("title").textContent = {mine:"我的作品",all:"添加作品",removed:"已移除"}[shelfTab];
+  $("libraryActions").innerHTML = shelfTab === "mine" ? btn("addWorks","添加","plus") : btn("returnShelf","返回");
+  $("q").placeholder = shelfTab === "all" ? "搜索作品、原名或 Bangumi ID" :
+    shelfTab === "mine" ? "搜索我的作品" : "搜索已移除的作品";
   lib.innerHTML =
     '<div class="settings" id="librarySettings"' + (expanded ? "" : " hidden") + '>' +
     (cloud ? '<form id="syncForm"><input id="source" aria-label="收藏来源" placeholder="Bangumi 用户名或 UID" required pattern="[a-zA-Z0-9_\\-]{1,64}" value="' +
@@ -191,19 +216,15 @@ function renderLibrary() {
     '<div class="lib-actions">' +
     btn("removed", "已移除 " + removed.length, "", shelfTab === "removed") +
     (missing.length && !busy ? btn("extra", "补查 " + missing.length + " 部") : "") +
-    btn("journal", "个人档案") +
-    '</div><button id="personalStatus" data-a="journal">' + esc(journalStatus()) + '</button></div><div class="lib-actions tabs">' +
-    btn("mine", "我的 " + matched.length, "", shelfTab === "mine") +
-    btn("all", "全部作品", "", shelfTab === "all") +
-    (shelfTab === "mine" ? btn("apply", "查看我的地图") : "") +
-    "</div>" +
+    '</div><button id="personalStatus" data-a="journal">' + esc(journalStatus()) + '</button></div>' +
     (personal
-      ? '<div class="filter-line"><small>地图显示 ' + showing.length +
+      ? '<div class="filter-line"><small>已勾选 ' + showing.length + ' / ' + matched.length +
         ' 部</small><select id="shelfStatus" aria-label="筛选收藏状态">' +
         '<option value="">全部状态</option><option>看过</option><option>在看</option>' +
-        '<option>手动添加</option></select></div>'
+        '<option>手动添加</option></select><button data-a="apply" ' +
+        (showing.length ? "" : "disabled") + '>在地图查看</button></div>'
       : "") +
-    (q
+    (q && shelfTab === "all"
       ? '<div class="lib-actions">' +
         btn("search", "在 Bangumi 搜索") +
         "</div>"
@@ -239,16 +260,20 @@ function renderLibrary() {
   if (personal && shelfStatus)
     rows = rows.filter((w) => collectionStatus(w.id) === shelfStatus);
   if (external.length) rows = external.map((w) => workIndex.get(w.id) || w);
-  $("summary").textContent = personal ? "" :
+  $("summary").textContent = personal ? (q || shelfStatus ? "匹配 "+rows.length+" 部作品" : "") :
     (external.length ? "Bangumi · " : shelfTab === "removed" ? "已移除 · " : "") +
     rows.length +
     " 部作品";
   $("list").innerHTML =
     rows.slice(0, limit).map(buttonsFor).join("") +
       (rows.length > limit ? btn("more", "加载更多") : "") ||
-    (q || (personal && shelfStatus)
-      ? "<p>没有匹配的作品，试试其他筛选条件。</p>"
-      : "<p>当前没有作品。试试同步收藏，或到全部作品中添加。</p>");
+    (personal ? '<div class="empty-library"><strong>' +
+      (q || shelfStatus ? "没有匹配的作品" : "还没有收藏作品") +
+      '</strong>可以手动添加，也可以导入 Bangumi 公开收藏。<br>' +
+      btn("discover", q ? "搜索更多作品" : "添加作品","",true) + '</div>' :
+      (q ? "<p>没有匹配的作品，试试其他关键词。</p>" : "<p>没有已移除的作品。</p>"));
+  for (const row of $("list").querySelectorAll(".shelf")) markEntry(row,+row.dataset.id);
+  setCandidates(rows.map(w=>w.id));
 }
 function unmatched() {
   return [
@@ -287,8 +312,6 @@ async function syncCollections(signal) {
   shelfTab = "mine";
   external = [];
   $("q").value = "";
-  mine = true;
-  storeLocal(profileKey + ":mine", true);
   switchMode("film");
   toast(message);
   revealPersonal();
@@ -354,8 +377,6 @@ async function changePreference(id, action, signal) {
   else storeLocal(profileKey, next);
   prefs = next;
   if (action === "add") {
-    mine = true;
-    storeLocal(profileKey + ":mine", true);
     toast("已加入我的作品");
   }
   if (current && !visibleWork(current.w)) closeCard();
@@ -367,14 +388,7 @@ $("library").onclick = (e) => {
   if (!a) return;
   e.preventDefault();
   if (a === "stop") return controller?.abort();
-  if (["mine", "all", "removed"].includes(a)) {
-    shelfTab = a;
-    shelfStatus = "";
-    external = [];
-    limit = 30;
-    renderLibrary();
-    $("list").scrollTop = 0;
-  }
+  if (a === "removed") return showShelf("removed");
   if (a === "apply") {
     setScope(true);
   }
@@ -398,6 +412,7 @@ $("list").addEventListener("click", (e) => {
   if (mode !== "film") return;
   const id = +e.target.closest(".shelf")?.dataset.id;
   const a = e.target.closest("button")?.dataset.a;
+  if (a === "discover") return showShelf("all", $("q").value);
   if (a === "more") {
     limit += 30;
     renderLibrary();
@@ -416,9 +431,10 @@ function previewGroups(avoidOverlap) {
     width =
       innerWidth <= 770 ? 62 : Math.min(100, Math.max(61, innerWidth * 0.07));
   const groups = [];
-  const points = subset.filter((p) => safe(p.image) && bounds.contains(pos(p)));
+  const points = (batch?.only || subset).filter((p) => safe(p.image) && bounds.contains(pos(p)));
   if (avoidOverlap) points.sort((a, b) =>
     Number(b === current) - Number(a === current) ||
+    (map.layers.status && Number(map.statuses.has(b.key)) - Number(map.statuses.has(a.key))) ||
     (b.priority || 0) - (a.priority || 0)
   );
   for (const p of points) {
@@ -435,14 +451,41 @@ function previewGroups(avoidOverlap) {
   }
   return groups;
 }
+function setPreviewStatus(el, p) {
+  const mask = map.layers.status && map.statuses.get(p.key) || 0;
+  if (el.statusMask === mask) return;
+  el.statusMask = mask;
+  el.querySelector(".scene-status")?.remove();
+  el.title = p.label + (p.ep != null ? " · 第 " + p.ep + " 集" : "");
+  if (!mask) return;
+  const {width,url,label}=journalSprite(mask);
+  const badge=document.createElement("span");
+  badge.className="scene-status";
+  badge.style.backgroundImage="url("+url+")";
+  badge.style.width=width+"px";
+  badge.textContent=label;
+  el.title+=" · "+label;
+  el.append(badge);
+}
+let statusFrame = 0;
+function scheduleStatusRender() {
+  if (statusFrame) return;
+  statusFrame = requestAnimationFrame(() => {
+    statusFrame = 0;
+    map.render();
+  });
+}
 function layoutScenes() {
-  const showShots = filter && mode === "explore" && previewPreference !== "off";
+  const showShots = (filter || comparison) && mode === "explore" && previewPreference !== "off";
   if (showShots && map.isMoving()) return;
   const active = new Set();
-  if (showShots) {
+  // Outside a work, only the selected point gets a preview, even during a flight.
+  const single = !filter && !comparison && current && safe(current.image);
+  if (showShots || single) {
     const avoidOverlap = previewPreference === "smart" ||
       (previewPreference === "auto" && map.getZoom() < fullPreviewZoom);
-    for (const { items } of previewGroups(avoidOverlap)) {
+    const groups = single ? [{ items: [current] }] : previewGroups(avoidOverlap);
+    for (const { items } of groups) {
       const p = items[0];
       active.add(p.key);
       const prev = previews.get(p.key);
@@ -451,18 +494,25 @@ function layoutScenes() {
       else delete el.dataset.count;
       el.onclick = (e) => {
         e.stopPropagation();
-        select(p, items);
+        if (p !== current) select(p, items);
       };
+      el.classList.toggle("picked", !!map.picked?.has(p.key));
       el.classList.toggle("is-selected", p === current);
+      setPreviewStatus(el,p);
       if (prev) continue;
       el.classList.add("scene-preview");
       el.style.setProperty("--tone", p.color);
-      el.title = p.label + (p.ep != null ? " · 第 " + p.ep + " 集" : "");
       const img = new Image();
-      img.alt = el.title;
+      img.alt = p.label;
       img.decoding = "async";
       img.loading = p === current ? "eager" : "lazy";
-      img.onload = () => el.classList.add("loaded");
+      img.onload = () => {
+        el.classList.add("loaded");
+        if (map.statuses.has(p.key) && previews.get(p.key)?.getElement() === el && !map.shots.has(p.key)) {
+          map.shots.add(p.key);
+          scheduleStatusRender();
+        }
+      };
       img.onerror = () => {
         if (img.src !== p.image) img.src = p.image;
       };
@@ -472,11 +522,17 @@ function layoutScenes() {
       previews.set(p.key, marker);
     }
   }
+  let redraw = false;
   for (const [k, m] of previews)
     if (!active.has(k)) {
       m.remove();
       previews.delete(k);
+      if (map.shots.delete(k)) redraw = true;
+    } else if (map.statuses.has(k) && !map.shots.has(k) && m.getElement().classList.contains("loaded")) {
+      map.shots.add(k);
+      redraw = true;
     }
+  if (redraw) map.render();
 }
 
 // Use the same Mercator plane as the map, so straight edges enclose every marker.
@@ -565,6 +621,7 @@ const groupName = (p) => (grouping === "place" ? place(p) : episode(p));
 const searchLabel = (s, q) => normalizeQuery(s).includes(q);
 function searchAtlas(raw) {
   const q = normalizeQuery(raw);
+  const areas = regionMatches(q);
   const titles = (w) => [w.title, w.original, w.abbr, w.id].filter(Boolean);
   const score = (w) =>
     titles(w).some((t) => normalizeQuery(t) === q)
@@ -588,10 +645,7 @@ function searchAtlas(raw) {
         points.push(p);
   }
   $("summary").textContent =
-    hits.length +
-    " 部作品 · " +
-    cities.size +
-    " 座城市 · " +
+    areas.length + " 个区域 · " + hits.length + " 部作品 · " +
     points.length +
     " 个地标";
   const result = $("list");
@@ -603,16 +657,18 @@ function searchAtlas(raw) {
     result.append(heading);
     for (const item of items.slice(0, limit)) {
       const row = document.createElement("button");
-      row.className = "row result";
+      row.className = "row result" + (open === openRegion ? " region-hit" : "");
       row.innerHTML = render(item);
       row.onclick = () => open(item);
       result.append(item.w ? pointEntry(row, item) : row);
     }
   }
+  section("区域", areas, r => icon("pin") + "<span><b>" + esc(r.cn) +
+    " · " + r.type + "</b><small>" + esc(r.parent + " · " + r.name) + "</small></span>", openRegion);
   section("作品", hits, (w) => workBadge(w, true), focusWork);
   section(
-    "城市",
-    [...cities],
+    "相关城市的作品",
+    [...cities].filter(([city]) => !areas.some(r => r.name === city || r.cn === city)),
     ([city, ws]) =>
       icon("pin") +
       "<span><b>" +
@@ -639,7 +695,7 @@ function searchAtlas(raw) {
   );
   if (!result.children.length)
     result.innerHTML = "<p>没有匹配结果，试试作品原名或条目 ID。</p>";
-  if (Math.max(hits.length, cities.size, points.length) > limit) {
+  if (Math.max(areas.length, hits.length, cities.size, points.length) > limit) {
     result.insertAdjacentHTML("beforeend", btn("more", "加载更多"));
     result.lastChild.onclick = () => {
       limit += 30;
@@ -649,12 +705,25 @@ function searchAtlas(raw) {
   if (mine) {
     result.insertAdjacentHTML("beforeend", btn("findAll", "搜索全部作品"));
     result.lastChild.onclick = () => {
-      switchMode("film");
-      shelfTab = "all";
-      $("q").value = raw;
-      renderLibrary();
+      setScope(false);
     };
   }
+}
+function updateWorkAdd(id, pending = false) {
+  const button = $("workAdd");
+  if (!button || filter !== id) return;
+  const added = included(id);
+  button.textContent = added ? "已添加" : pending ? "添加中…" : "添加+";
+  button.setAttribute("aria-disabled", String(added || pending));
+  button.dataset.tip = added ? "已在我的作品中" : pending ? "正在添加" :
+    viewer.uid ? "添加到我的作品" : "添加到我的作品（仅本机）";
+  button.setAttribute("aria-label", button.dataset.tip);
+}
+async function addCurrentWork(id) {
+  if (included(id) || busy) return;
+  updateWorkAdd(id, true);
+  await run(signal => changePreference(id, "add", signal));
+  updateWorkAdd(id);
 }
 function workBadge(w, compact = false) {
   const info = [
@@ -668,9 +737,10 @@ function workBadge(w, compact = false) {
     (safe(w.cover)
       ? '<img class="poster" src="' + safe(w.cover) + '" alt="">'
       : "") +
-    "<span><b>" +
-    esc(w.title) +
-    "</b>" +
+    "<span>" +
+    (compact ? "<b>" + esc(w.title) + "</b>" :
+      '<span class="work-heading"><b title="' + esc(w.title) + '">' + esc(w.title) +
+      '</b><button id="workAdd" type="button"></button></span>') +
     "<small>" +
     esc(info) +
     "</small></span>"
@@ -742,6 +812,7 @@ new MutationObserver(() => {
 }).observe($("list"), {childList:true, subtree:true});
 
 function pointEntry(row, p) {
+  markEntry(row,p.key);
   const entry = document.createElement("div");
   entry.className = "point-entry";
   const trigger = document.createElement("button");
@@ -782,6 +853,7 @@ function sceneContent(p, subtitle) {
   );
 }
 function selectFromList(p, sequence = []) {
+  if (choosingPoints()) return flipPick(p.key);
   select(p, sequence);
   flyToScene(p, Math.max(17, map.getZoom()));
 }
@@ -809,6 +881,8 @@ function workPanel() {
     btn("episode", "话数区分", "", grouping === "episode") +
     btn("collapse", "全部折叠") +
     "</div>";
+  updateWorkAdd(w.id);
+  $("workAdd").onclick = () => addCurrentWork(w.id);
   $("title").textContent = "作品巡礼";
   $("q").placeholder = "筛选地点、分组或集数";
   document
@@ -856,6 +930,7 @@ function renderScenes() {
     group.dataset.name = name;
     group.innerHTML =
       "<summary>" + esc(name) + "<span>" + items.length + "</span></summary>";
+    groupPicker(group.querySelector("summary"),items);
     if (grouping === "episode") items.sort(byTime);
     group.fill = () => {
       if (group.childElementCount > 1) return;
@@ -875,6 +950,7 @@ function renderScenes() {
     };
     if (grouping === "place") {
       group.querySelector("summary").onclick = (e) => {
+        if (choosingPoints()) return;
         if (group.open && !group.classList.contains("focused"))
           e.preventDefault();
         if (!group.open || !group.classList.contains("focused"))
@@ -891,6 +967,7 @@ function renderScenes() {
       group.fill();
     }
   }
+  setCandidates(ordered.flatMap(([,items])=>items.map(p=>p.key)));
   if (current && filter) highlightScene(current, false);
   updateCollapseButton();
 }
@@ -969,8 +1046,18 @@ function restoreScene() {
 function backToResults() {
   const prev = returnSearch;
   returnSearch = null;
-  switchMode("explore");
+  switchMode(prev?.mode || "explore",0,prev?.comparison);
   if (prev) {
+    if (prev.region) {
+      region = prev.region;
+      draw();
+    }
+    if (prev.mode === "film") {
+      shelfTab = prev.shelfTab;
+      shelfStatus = prev.shelfStatus;
+      external = prev.external;
+      $("manageLibrary").setAttribute("aria-expanded",String(prev.expanded));
+    }
     $("q").value = prev.q;
     limit = prev.limit;
     list();

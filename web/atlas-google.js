@@ -37,11 +37,50 @@ function loadGoogleMaps(key) {
   });
 }
 
+// One high-resolution sprite per combination, shared by the map and thumbnails.
+const journalSymbols = [
+  {bit:1, label:"想去", color:"#e72c69", path:"M12 21C10 19 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-8 11-10 13Z"},
+  {bit:2, label:"已到访", color:"#078560", path:"M2 12L5 9L10 14L19 4L22 7L10 20Z"},
+  {bit:4, label:"行程", color:"#7644cd", path:"M4 2H7V3C12 0 16 7 21 3V15C16 19 12 12 7 15V22H4Z"},
+];
+const journalSprites = new Map();
+function journalSprite(mask) {
+  if (journalSprites.has(mask)) return journalSprites.get(mask);
+  const symbols = journalSymbols.filter(s=>s.bit & mask);
+  const width = 20 + 17*(symbols.length-1);
+  const canvas = document.createElement("canvas");
+  canvas.width = width*3;
+  canvas.height = 60;
+  const c = canvas.getContext("2d");
+  c.scale(3,3);
+  symbols.forEach(({color,path},i)=>{
+    c.save();
+    c.translate(10+i*17,10);
+    c.beginPath();
+    c.arc(0,0,9,0,2*Math.PI);
+    c.fillStyle=color;
+    c.fill();
+    c.strokeStyle="white";
+    c.lineWidth=1.8;
+    c.stroke();
+    c.scale(.56,.56);
+    c.translate(-12,-12);
+    c.fillStyle="white";
+    c.fill(new Path2D(path));
+    c.restore();
+  });
+  const sprite={canvas,width,label:symbols.map(s=>s.label).join("、"),url:canvas.toDataURL()};
+  journalSprites.set(mask,sprite);
+  return sprite;
+}
+
 class AtlasMap {
   constructor(container, api, mapId) {
     this.container = container;
     this.api = api;
     this.points = [];
+    this.statuses = new Map();
+    this.shots = new Set();
     this.hits = [];
     this.path = [];
     this.markers = new Set();
@@ -125,9 +164,22 @@ class AtlasMap {
     this.native.addListener("click", e => {
       if (!e.latLng) return;
       const {x,y} = this.project([e.latLng.lng(), e.latLng.lat()]);
-      const hit = this.hits.findLast(h => Math.hypot(h.x-x, h.y-y) <= h.radius + 3);
-      this.onSelect?.(hit?.point);
+      this.selectAt(x,y);
     });
+  }
+  selectAt(x,y) {
+    const hit = this.badges?.findLast(b => x>=b.left && x<=b.right && Math.abs(y-b.y)<=10)
+      || this.hits.findLast(h => Math.hypot(h.x-x, h.y-y) <= h.radius + 3);
+    this.onSelect?.(hit?.point);
+  }
+  whenReady(callback) {
+    this.api.event.addListenerOnce(this.native, "idle", callback);
+  }
+  moveCamera(center,zoom) { this.native.moveCamera({center,zoom:zoom+1}); }
+  preventHits(element) { this.api.OverlayView.preventMapHitsFrom(element); }
+  origin() {
+    const center = this.native.getCenter();
+    return center && this.overlay.getProjection()?.fromLatLngToDivPixel(center);
   }
   getZoom() { return this.native.getZoom() - 1; }
   setZoom(zoom) { this.stopFlight(); this.native.setZoom(zoom + 1); }
@@ -154,7 +206,7 @@ class AtlasMap {
   }
   jumpTo(options) {
     this.stopFlight();
-    this.native.moveCamera({center:geoPoint(this.targetXY(options)), zoom:(options.zoom ?? this.getZoom()) + 1});
+    this.moveCamera(geoPoint(this.targetXY(options)), options.zoom ?? this.getZoom());
   }
   stopFlight() {
     if (this.flight == null) return;
@@ -194,10 +246,7 @@ class AtlasMap {
       const progress = pan ? Math.sinh(r-r0)/(2*d*Math.cosh(r)) : ease;
       const zoom = pan ? z0 + Math.log2(Math.cosh(r)/Math.cosh(r0)) : z0+(z1-z0)*ease;
       this.flight = requestAnimationFrame(frame);
-      this.native.moveCamera({
-        center:geoPoint({x:start.x+dx*progress, y:start.y+dy*progress}),
-        zoom:Math.max(1,zoom)+1,
-      });
+      this.moveCamera(geoPoint({x:start.x+dx*progress, y:start.y+dy*progress}),Math.max(1,zoom));
     };
     this.flight = requestAnimationFrame(frame);
   }
@@ -227,7 +276,7 @@ class AtlasMap {
     };
     element.style.position = "absolute";
     element.style.transform = "translate(-50%, " + ({center:"-50%",top:"0%",bottom:"-100%"})[anchor] + ")";
-    this.api.OverlayView.preventMapHitsFrom(element);
+    this.preventHits(element);
     this.markers.add(marker);
     this.root.append(element);
     const {x,y} = this.project(coords);
@@ -239,8 +288,7 @@ class AtlasMap {
     element.style.top = Math.round(y+offsetY) + "px";
   }
   render() {
-    const center = this.native.getCenter();
-    const origin = center && this.overlay.getProjection()?.fromLatLngToDivPixel(center);
+    const origin = this.origin();
     if (!origin) return;
     const w = this.container.clientWidth, h = this.container.clientHeight;
     const dpr = Math.min(devicePixelRatio, 2);
@@ -262,6 +310,29 @@ class AtlasMap {
       ctx.beginPath();
       for (const p of points) ctx.lineTo(x(p),y(p));
     };
+    if (this.regionRings) {
+      ctx.beginPath();
+      for (const ring of this.regionRings) {
+        const {left,right,top,bottom,points} = ring;
+        if ((left-c.x)*scale > w/2+2 || (right-c.x)*scale < -w/2-2 ||
+            (top-c.y)*scale > h/2+2 || (bottom-c.y)*scale < -h/2-2 ||
+            Math.max(right-left,bottom-top)*scale < 1) continue;
+        let last = points[0];
+        ctx.moveTo(x(last),y(last));
+        for (let i=1; i<points.length; i++) {
+          const p = points[i];
+          if (Math.max(Math.abs(p.x-last.x),Math.abs(p.y-last.y))*scale < 0.5) continue;
+          ctx.lineTo(x(p),y(p));
+          last = p;
+        }
+        ctx.closePath();
+      }
+      ctx.fillStyle = "rgba(35,119,235,.105)";
+      ctx.fill("evenodd");
+      ctx.strokeStyle = "#246bd6";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
     if (this.area && this.layers.shade) {
       trace(this.area.ring);
       ctx.closePath();
@@ -308,6 +379,46 @@ class AtlasMap {
         ctx.fillText(point.site,px,py+28);
         ctx.restore();
       }
+    }
+    this.badges = [];
+    if (this.layers.status && this.statuses.size) {
+      // Reserve screen space for each badge without changing any marker coordinates.
+      const occupied = new Set();
+      for (const hit of this.hits) {
+        const key=hit.point.key, mask=this.statuses.get(key);
+        if (!mask || this.shots.has(key)) continue;
+        const {canvas,width}=journalSprite(mask);
+        const left=Math.round(hit.x-width/2), right=left+width;
+        const cy=Math.round(hit.y-hit.radius-10);
+        const cells=[];
+        for(let i=Math.floor(left/10);i<=Math.floor(right/10);i++)
+          for(let j=Math.floor((cy-9)/10);j<=Math.floor((cy+9)/10);j++)
+            cells.push(i*10000+j);
+        if (cells.some(id=>occupied.has(id))) continue;
+        for(const id of cells) occupied.add(id);
+        ctx.drawImage(canvas,left,cy-10,width,20);
+        this.badges.push({point:hit.point,left,right,y:cy,mask});
+      }
+    }
+    if (this.picked?.size) {
+      ctx.save();
+      for (const hit of this.hits) {
+        const {x:cx,y:cy,point} = hit;
+        if (!this.picked.has(point.key)) continue;
+        ctx.beginPath();
+        ctx.arc(cx,cy,10,0,2*Math.PI);
+        ctx.fillStyle="#246bd6";
+        ctx.strokeStyle="white";
+        ctx.lineWidth=2;
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx-5,cy);
+        ctx.lineTo(cx-1,cy+4);
+        ctx.lineTo(cx+5,cy-4);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
     for (const marker of this.markers) this.position(marker,x(marker.xy),y(marker.xy));
   }

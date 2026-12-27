@@ -91,7 +91,11 @@ def check(browser):
     click("#syncForm .primary")
     t.wait_for_selector('.shelf[data-id="328609"]')
     click("#library [data-a=apply]")
-    t.wait_for_function('subset.length===414')
+    t.wait_for_function('mode==="explore" && mine && subset.length===414')
+    click('#bar [data-a=scope]')
+    assert t.evaluate('!mine && subset.length>414')
+    click('#bar [data-a=scope]')
+    assert t.evaluate('mine && subset.length===414')
     click('nav [data-a=film]')
     click('.shelf input')
     t.wait_for_function('subset.length===0')
@@ -101,8 +105,8 @@ def check(browser):
         click("#manageLibrary")
     click('#library [data-a=removed]')
     click('.shelf [data-a=add]')
-    click('#library [data-a=all]')
-    click('#manageLibrary')
+    click('#libraryActions [data-a=returnShelf]')
+    click('#libraryActions [data-a=addWorks]')
     t.fill('#q','27364')
     click('.shelf [data-a=add]')
     t.wait_for_function('subset.length===498')
@@ -126,6 +130,7 @@ def check(browser):
     }""")
     click('.shelf[data-id="328609"] .name')
     t.wait_for_function('filter === 328609 && !map.isMoving()')
+    assert t.locator("#workAdd").inner_text() == "已添加"
     assert t.evaluate('new Set(workSteps).size > 2 && map.area && subset.every(p => map.getBounds().contains(pos(p)))')
     t.wait_for_selector('.scene-preview.loaded')
     if '--stub' in sys.argv:
@@ -273,15 +278,34 @@ def check(browser):
         t.emulate_media(reduced_motion='no-preference')
     click('#detail [data-a=close]')
     click('#bar [data-a=back]')
-    assert t.evaluate('!filter && subset.length===498 && !previews.size')
+    assert t.evaluate('!filter && mode==="film" && subset.length===498 && !previews.size')
     if "--stub" in sys.argv:
         assert t.evaluate('map.isMoving()')
         t.wait_for_function('!map.isMoving()')
-        t.evaluate("mine = false; focusWork(workIndex.get(464376))")
+        t.evaluate("mine = false; switchMode('explore')")
+        view = t.evaluate("[map.getCenter(), map.getZoom()]")
+        for i in range(2):
+            t.evaluate("i => map.onSelect(workIndex.get(328609).points.filter(p => safe(p.image))[i])", i)
+            t.wait_for_function("previews.get(current.key)?.getElement().matches('.is-selected.loaded')")
+            assert t.evaluate("previews.size === 1 && !filter")
+        t.evaluate("map.onSelect(null)")
+        assert t.evaluate("!current && !previews.size")
+        assert t.evaluate("[map.getCenter(), map.getZoom()]") == view
+        t.evaluate("focusWork(workIndex.get(464376))")
         t.wait_for_function("!map.isMoving()")
         t.evaluate("selectFromList(subset.find(p => p.image?.includes('486etuk-1756212187309')))")
         t.wait_for_function("""() => ['#detail img', '.scene-preview.is-selected img'].every(sel =>
             document.querySelector(sel)?.naturalHeight === 800)""")
+        t.wait_for_function("!map.isMoving()")
+        view = t.evaluate("[map.getCenter(),map.getZoom(),current.key]")
+        add = t.locator("#workAdd")
+        assert add.inner_text() == "添加+"
+        add.hover()
+        assert add.get_attribute("data-tip") == "添加到我的作品"
+        add.click()
+        t.wait_for_function("included(464376) && !busy")
+        assert add.inner_text() == "已添加" and me["prefs"]["464376"]["action"] == "include"
+        assert not t.evaluate("mine") and t.evaluate("[map.getCenter(),map.getZoom(),current.key]") == view
         for sel in ('#detail img', '.scene-preview.is-selected img', '.scene-row.selected img'):
             assert t.locator(sel).evaluate("""el => getComputedStyle(el).objectFit === 'contain'
                 && getComputedStyle(el).backgroundColor === 'rgb(42, 85, 128)'""")
