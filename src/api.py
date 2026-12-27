@@ -309,6 +309,8 @@ def create_app() -> FastAPI:
     @app.get("/auth/callback")
     def auth_callback(request: Request, code: str = "", state: str = ""):
         """OAuth 回调：校验 state → 换 token → 取用户名 → 建登录会话。"""
+        if state.startswith("atlas-"):
+            return app.state.atlas_callback(request, code, state)
         if not oauth_configured():
             raise HTTPException(status_code=503,
                                 detail="登录功能未启用（缺少 OAUTH_* 配置）")

@@ -213,3 +213,75 @@ def test_japan_assets_and_range(client, tmp_path, monkeypatch):
     assert result.status_code == 206 and result.content == b"PMTiles"
     assert result.headers["content-range"] == "bytes 0-6/12"
     assert client.get("http://testserver/atlas-japan/private.db").status_code == 404
+
+@pytest.fixture
+def bangumi(client, monkeypatch):
+    from urllib.parse import parse_qs, urlparse
+    from src import auth, config
+
+    monkeypatch.setattr(config, "oauth_configured", lambda: True)
+    monkeypatch.setattr(auth, "authorize_url", lambda state: "https://bgm.tv/oauth/authorize?state="+state)
+    monkeypatch.setattr(auth, "exchange_code", lambda code: auth.OAuthTokens("alice", "", 0, 42))
+    monkeypatch.setattr(auth, "fetch_me", lambda token: token)
+
+
+    from fastapi import Request
+
+    @client.app.get("/auth/callback")
+    def callback(request: Request, code: str, state: str):
+        return client.app.state.atlas_callback(request, code, state)
+
+    def begin(account=None):
+        res = client.post("account/bangumi", headers={"X-Atlas":"1"},
+                          json=dict(mode="bind" if account else "login", account=account, path="/atlas/japan"))
+        assert res.is_success, res.text
+        state = parse_qs(urlparse(res.json()["url"]).query)["state"][0]
+        assert state.startswith("atlas-")
+        return "http://testserver/auth/callback?code=ok&state="+state
+    return begin
+
+
+def test_bangumi_first_login(client, bangumi, monkeypatch):
+    h = {"X-Atlas":"1"}
+    url = bangumi()
+    assert client.get(url+"invalid", follow_redirects=False).status_code == 400
+    assert client.get(url, follow_redirects=False).headers["location"] == "/atlas/japan?bangumi=created"
+    me = client.get("me").json()
+    assert me["username"] == me["bangumi"] == "alice" and me["uid"] < 0
+    client.post("account/logout", headers=h, json={})
+    assert client.post("account/login", headers=h, json=dict(username="alice", password="123456")).status_code == 401
+    monkeypatch.setattr("src.auth.fetch_me", lambda _: "renamed")
+    assert client.get(bangumi(), follow_redirects=False).headers["location"].endswith("=login")
+    assert client.get("me").json() == dict(me, bangumi="renamed")
+
+
+def test_bangumi_binding(client, bangumi):
+    h = {"X-Atlas":"1"}
+    creds = dict(username="alice", password="123456")
+    aid = client.post("account/register", headers=h, json=creds).json()["id"]
+    stale = bangumi(aid)
+    client.post("account/logout", headers=h, json={})
+    assert client.get(stale, follow_redirects=False).status_code == 400
+    assert client.get(bangumi(), follow_redirects=False).headers["location"].endswith("=name")
+    assert not client.get("me").json()
+    client.post("account/login", headers=h, json=creds)
+    uid = client.get("me").json()["uid"]
+    assert client.put("preferences/12", json=dict(owner=uid, action="include", visible=True)).is_success
+    assert client.get(bangumi(aid), follow_redirects=False).headers["location"].endswith("=bound")
+    client.post("account/logout", headers=h, json={})
+    assert client.get(bangumi(), follow_redirects=False).headers["location"].endswith("=login")
+    me = client.get("me").json()
+    assert me["accountId"] == aid and me["uid"] == uid and "12" in me["prefs"]
+    client.post("account/logout", headers=h, json={})
+    other = client.post("account/register", headers=h, json=dict(creds,username="other")).json()["id"]
+    assert client.get(bangumi(other), follow_redirects=False).headers["location"].endswith("=taken")
+    assert client.get("me").json()["bangumi"] is None
+
+
+def test_bangumi_cancel_and_replay(client, bangumi):
+    url = bangumi()
+    cookie = client.cookies.get("atlas_oauth")
+    assert client.get(url.replace("code=ok", "code="), follow_redirects=False).headers["location"].endswith("=cancel")
+    client.cookies.set("atlas_oauth", cookie)
+    assert client.get(url, follow_redirects=False).status_code == 400
+    assert not client.get("me").json()

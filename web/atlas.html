@@ -10,7 +10,7 @@
     <link rel="preload" as="script" href="/atlas-library.js?v=status-1">
     <link rel="preload" as="script" href="/atlas-regions.js?v=batch-1">
     <link rel="preload" as="script" href="/atlas-batch.js?v=batch-1">
-    <link rel="preload" as="script" href="/atlas-personal.js?v=status-1">
+    <link rel="preload" as="script" href="/atlas-personal.js?v=bangumi-1">
     <script>
       // Start the large public snapshot while the HTML and map SDK are loading.
       // Only the snapshot may be reused after HTTP revalidation.
@@ -1254,6 +1254,10 @@
       #atlasAccount p {color:#627083;font-size:13px}
       #atlasAccount input:not([type=checkbox]),#atlasAccount code {display:block;margin:6px 0 14px;width:100%;padding:11px;border:1px solid #dae0e8;border-radius:9px;background:#f8fafc;color:inherit;font:inherit;overflow-wrap:anywhere}
       #atlasAccount .primary {background:var(--rose);width:100%;margin:10px 0;padding:12px}
+      #atlasAccount .bangumi-login {width:100%;padding:12px;background:#fff0f5;color:#b52256;border:1px solid #f8b8ce;font-weight:700}
+      #atlasAccount .bangumi-login:hover {background:#ffdfeb}
+      #atlasAccount .or {display:flex;align-items:center;gap:12px;color:#67768d;font-size:12px;margin:16px 0}
+      #atlasAccount .or::before,#atlasAccount .or::after {content:"";flex:1;border-top:1px solid #e5e9ef}
       #atlasAccount .links {display:flex;justify-content:space-between;flex-wrap:wrap}
       #atlasAccount .links button {font-size:13px;background:transparent;color:#395982;padding:4px}
       #atlasAccount [role=alert] {color:#b4214d;font-size:13px}
@@ -2511,6 +2515,7 @@
         ready = true;
         loadRegions();
         startJournal();
+        finishBangumi();
         $("displayControl").hidden = false;
         switchMode("explore");
         if (innerWidth <= 770) fold(true);
@@ -2525,7 +2530,7 @@
     <script src="/atlas-library.js?v=status-1"></script>
     <script src="/atlas-regions.js?v=batch-1"></script>
     <script src="/atlas-batch.js?v=batch-1"></script>
-    <script src="/atlas-personal.js?v=status-1"></script>
+    <script src="/atlas-personal.js?v=bangumi-1"></script>
     <script>
       start().catch((e) => {
         console.error(e);

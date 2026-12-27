@@ -183,6 +183,12 @@ function openJournal() {
       </div>
       ${member && conflict?.remote ? '<div class="j-conflict">'+btn("merge","合并本机与云端")+btn("remote","仅使用云端")+'</div>' : ""}
       ${member ? `<div class="j-row">
+        ${icon("user")}<div><b>Bangumi 登录</b>
+          <small>${viewer.bangumi ? "已绑定 · "+esc(viewer.bangumi) : "绑定后可免密码登录，保留当前档案"}</small>
+        </div>
+        ${viewer.bangumi ? icon("check") : btn("bind","绑定 Bangumi")}
+      </div>
+      <div class="j-row">
         ${icon("film")}<div><b>Bangumi 作品</b><small>${sourceName ? "收藏来源 · "+esc(sourceName) : "导入看过和在看的作品"}</small></div>
         ${btn("library","导入作品","plus")}
       </div>
@@ -245,6 +251,7 @@ $("journal").onclick = e => {
   if (a==="login") { $("journal").close(); openAccount(); }
   if (a==="library") { $("journal").close(); switchMode("film"); openLibrarySettings(true); }
   if (a==="logout") logoutAtlas();
+  if (a==="bind") beginBangumi(e.target.closest("button"), true);
   if (a==="retry") { syncJournal(); updateStatus(); }
   if (a==="backup") {
     const url = URL.createObjectURL(new Blob([JSON.stringify({version:1,...journalData()})],{type:"application/json"}));
@@ -302,6 +309,35 @@ async function accountRequest(action, data) {
     body:JSON.stringify(data)
   });
 }
+async function beginBangumi(button, bind) {
+  if (bind && !confirm("将授权的 Bangumi 账号绑定到巡礼账号「"+viewer.username+"」。请确认 Bangumi 当前登录的是你自己的账号。绑定不会更改作品导入来源。")) return;
+  button.disabled = true;
+  try {
+    const {url} = await accountRequest("bangumi", {
+      mode:bind ? "bind" : "login", account:viewer.accountId, path:location.pathname
+    });
+    location.assign(url);
+  } catch (err) {
+    button.disabled = false;
+    if (bind) alert(err.message);
+    else $("atlasAccount").querySelector("[role=alert]").textContent = err.message;
+  }
+}
+function finishBangumi() {
+  const url = new URL(location.href), status = url.searchParams.get("bangumi");
+  if (!status) return;
+  url.searchParams.delete("bangumi");
+  history.replaceState(history.state,"",url);
+  if (viewer.bangumi && ["bound","login","created"].includes(status)) {
+    toast(status==="bound" ? "已绑定 Bangumi · "+viewer.bangumi :
+      (status==="created" ? "已创建巡礼账号 · " : "已登录 · ")+viewer.username);
+  } else if (status==="name" && !viewer.uid) {
+    openAccount();
+    $("atlasAccount").querySelector("[role=alert]").textContent =
+      "同名巡礼账号已存在。若是你的账号，请先用密码登录，再到「账号」绑定 Bangumi。否则请换一个用户名注册后绑定。";
+  } else if (status==="taken") alert("该 Bangumi 或巡礼账号已有绑定，未更改任何档案。");
+  else toast(status==="cancel" ? "已取消 Bangumi 授权" : "授权未完成，请确认登录状态后重试");
+}
 async function logoutAtlas() {
   if ((dirty || conflict) && !confirm("还有未同步的修改，退出后将保留在此设备。继续吗？")) return;
   try {
@@ -317,7 +353,9 @@ function openAccount(action="login") {
     <div class="eyebrow">bgmLikes · 圣地巡礼</div>
     <h2>${title}</h2>
     <p>${recovery ? "输入注册时保存的恢复码，重置后其他设备会退出登录。" :
-      "使用独立账号保存作品和行程。Bangumi 用户名仅用于导入公开收藏。"}</p>
+      "首次授权将用 Bangumi 用户名创建巡礼账号。已有巡礼账号？请先用密码登录，再到「账号」绑定。"}</p>
+    ${recovery ? "" : `<button type="button" class="bangumi-login" data-a="bangumi">使用 Bangumi ${register?"注册":"登录"}</button>
+      <div class="or">或使用巡礼账号</div>`}
     <form>
       <label>巡礼用户名<input name="username" required minlength="3" maxlength="32" autocomplete="username" placeholder="3–32 位，支持中文"></label>
       ${recovery ? '<label>恢复码<input name="code" required autocomplete="off"></label>' : ""}
@@ -338,6 +376,7 @@ function openAccount(action="login") {
   box.onclick = e => {
     const a = e.target.closest("button")?.dataset.a;
     if (!a || sending) return;
+    if (a==="bangumi") return beginBangumi(e.target.closest("button"), false);
     if (a==="close" || a==="guest") {
       box.close();
       if (a==="guest") openJournal();

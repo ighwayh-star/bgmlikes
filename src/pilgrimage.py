@@ -261,7 +261,9 @@ def register_map(app, path, session, blocked):
         with closing(sqlite3.connect(private)) as db:
             row = db.execute("SELECT source FROM subscriptions WHERE uid=?", (user.user_id,)).fetchone()
             rows = db.execute("SELECT sid,action,visible FROM prefs WHERE uid=?", (user.user_id,))
-            return dict(username=user.username, uid=user.user_id, accountId=user.id, source=row[0] if row else "",
+            linked = db.execute("SELECT username FROM atlas_bangumi WHERE account=?", (user.id,)).fetchone()
+            return dict(username=user.username, uid=user.user_id, accountId=user.id,
+                        bangumi=linked[0] if linked else None, source=row[0] if row else "",
                         prefs={sid: dict(action=a, visible=bool(v)) for sid, a, v in rows})
 
     @app.put("/v1/pilgrimage/preferences/batch")

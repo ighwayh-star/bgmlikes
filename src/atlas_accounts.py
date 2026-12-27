@@ -12,6 +12,8 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import HTTPException, Request, Response
 
+from .atlas_oauth import register_bangumi
+
 COOKIE = "atlas_session"
 TTL = 30 * 86400
 hasher = PasswordHasher(memory_cost=32768, time_cost=3, parallelism=1)
@@ -56,11 +58,24 @@ def register_accounts(app, path, legacy_session):
                 return user
         return None
 
+    def issue(db, request, response, aid):
+        now = int(time.time())
+        token = secrets.token_urlsafe(32)
+        db.execute("DELETE FROM atlas_sessions WHERE expires<=? OR token=?",
+                   (now,digest(request.cookies.get(COOKIE,""))))
+        db.execute("INSERT INTO atlas_sessions VALUES(?,?,?)", (digest(token),aid,now+TTL))
+        response.set_cookie(COOKIE, token, max_age=TTL, httponly=True, samesite="lax",
+                            secure=request.url.scheme=="https")
+
+    start_bangumi = register_bangumi(app, path, session, issue, COOKIE)
+
     @app.post("/v1/pilgrimage/account/{action}")
     def account(action: str, request: Request, response: Response, body: dict):
         response.headers["Cache-Control"] = "no-store"
         if request.headers.get("x-atlas") != "1" or request.headers.get("sec-fetch-site","same-origin") != "same-origin":
             raise HTTPException(403)
+        if action == "bangumi":
+            return start_bangumi(request, response, body)
         if action == "logout":
             with closing(sqlite3.connect(path)) as db, db:
                 db.execute("DELETE FROM atlas_sessions WHERE token=?", (digest(request.cookies.get(COOKIE,"")),))
@@ -88,7 +103,7 @@ def register_accounts(app, path, legacy_session):
             raise HTTPException(503,"请稍后重试")
         try:
             if action == "login":
-                if not row:
+                if not row or not row[1]:
                     hasher.hash(password)
                     raise invalid
                 try:
@@ -103,7 +118,6 @@ def register_accounts(app, path, legacy_session):
                 code = secrets.token_urlsafe(24)
         finally:
             slots.release()
-        token = secrets.token_urlsafe(32)
         with closing(sqlite3.connect(path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if action == "register":
@@ -126,11 +140,7 @@ def register_accounts(app, path, legacy_session):
                     db.execute("DELETE FROM atlas_sessions WHERE account=?", (aid,))
                 elif not db.execute("SELECT 1 FROM accounts WHERE id=? AND password=?", (aid,row[1])).fetchone():
                     raise invalid
-            db.execute("DELETE FROM atlas_sessions WHERE expires<=? OR token=?",
-                       (now,digest(request.cookies.get(COOKIE,""))))
-            db.execute("INSERT INTO atlas_sessions VALUES(?,?,?)", (digest(token),aid,now+TTL))
-        response.set_cookie(COOKIE, token, max_age=TTL, httponly=True, samesite="lax",
-                            secure=request.url.scheme=="https")
+            issue(db, request, response, aid)
         return {"id":aid,"recovery":code}
 
     return session, legacy
