@@ -34,7 +34,11 @@ def test_pack_and_fallback():
     bus=result.json()["routes"][0]
     assert (bus["cost"],bus["minutes"],bus["walk"])==(180,14,5)
     assert bus["steps"][1]["start"]=="2026-12-28T08:40:00+09:00"
+    from src.atlas_hybrid import WORKERS
+    worker = next(w for w in WORKERS if w.key and w.key[0] == meta["id"])
+    process = worker.proc
     utc=c.post(url,json=dict(query,departure="2026-12-27T23:38:00Z"))
+    assert worker.proc is process and process.poll() is None
     assert utc.json()==result.json()
 
 

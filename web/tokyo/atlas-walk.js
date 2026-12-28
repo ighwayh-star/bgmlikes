@@ -7,8 +7,27 @@ const project=([lat,lng],n)=>[(lng+180)/360*n,
 const unproject=([x,y],n)=>[Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI,x/n*360-180];
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const allowed=new Set("footway steps sidewalk crossing pedestrian living_street path residential unclassified service tertiary secondary primary tertiary_link secondary_link primary_link".split(" "));
-async function read(z,x,y) {
+// Cache complete decoded tile payloads, never HTTP 206 responses. A new
+// archive ETag automatically invalidates old geometry at the same coordinates.
+const cacheReady=self.caches?.open("atlas-streets-v1").catch(()=>null);
+async function readTile(z,x,y){
+  const tag=(await archive.getHeader()).etag;
+  const cache=tag && await cacheReady;
+  if(!cache)return archive.getZxy(z,x,y);
+  const key=new URL("walk-tile/"+z+"/"+x+"/"+y+"?v="+encodeURIComponent(tag),location.href).href;
+  try{
+    const hit=await cache.match(key);
+    if(hit)return {data:await hit.arrayBuffer()};
+  }catch{}
   const tile=await archive.getZxy(z,x,y);
+  if(tile?.data)cache.put(key,new Response(tile.data)).then(async()=>{
+    const keys=await cache.keys();
+    if(keys.length>96)await Promise.all(keys.slice(0,-88).map(k=>cache.delete(k)));
+  }).catch(()=>{});
+  return tile;
+}
+async function read(z,x,y) {
+  const tile=await readTile(z,x,y);
   const layer=tile && atlasVector.decode(tile.data), edges=[];
   if(!layer) return edges;
   for(let i=0;i<layer.length;i++){

@@ -1,6 +1,7 @@
 """Versioned public GTFS snapshots and bounded fallback for browser routing."""
 from dataclasses import dataclass
 from functools import lru_cache
+import atexit
 import gzip
 import hashlib
 import json
@@ -106,6 +107,71 @@ def get_pack(region):
     raise HTTPException(404,"该区域尚无公共交通数据")
 
 
+class RouteWorker:
+    """Reuse one immutable public network, with exclusive access per request."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.proc = self.key = self.idle = None
+
+    def stop(self):
+        if self.idle:
+            self.idle.cancel()
+            self.idle = None
+        if self.proc:
+            self.proc.kill()
+            self.proc.wait()
+            self.proc.stdin.close()
+            self.proc.stdout.close()
+            self.proc = self.key = None
+
+    def expire(self):
+        with self.lock:
+            if self.idle is threading.current_thread():
+                self.stop()
+
+    def run(self, key, pack, query):
+        if self.idle:
+            self.idle.cancel()
+            self.idle = None
+        prefix = b'{'
+        if self.proc is None or self.key != key or self.proc.poll() is not None:
+            self.stop()
+            raw = pack.raw
+            if key[2]:
+                extra = b",".join(gzip.decompress(shard(k, version)) for k, version in key[2])
+                raw = raw[:-2] + b"," + extra + b"]}"
+            # Feed JSON may contain line breaks. Send a compact single frame.
+            prefix += b'"feed":' + raw.replace(b"\n", b" ").replace(b"\r", b" ") + b','
+            self.proc = subprocess.Popen(
+                [NODE, "--max-old-space-size=160", str(WEB / "atlas-bus.js"), "--worker"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                env={k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP") if k in os.environ})
+            self.key = key
+        timer = threading.Timer(8, self.proc.kill)
+        timer.daemon = True
+        timer.start()
+        try:
+            self.proc.stdin.write(prefix + b'"query":' + query.model_dump_json().encode() + b'}\n')
+            self.proc.stdin.flush()
+            result = json.loads(self.proc.stdout.readline())
+        except (OSError, ValueError):
+            self.stop()
+            raise
+        finally:
+            timer.cancel()
+        self.idle = threading.Timer(60, self.expire)
+        self.idle.daemon = True
+        self.idle.start()
+        return result
+
+
+WORKERS = [RouteWorker(), RouteWorker()]
+for worker in WORKERS:
+    atexit.register(worker.stop)
+
+
 def register_hybrid(app):
     @app.get("/v1/pilgrimage/ferry-reference")
     def ferry_reference(request: Request):
@@ -178,19 +244,18 @@ def register_hybrid(app):
         if not SLOTS.acquire(timeout=.25):
             raise HTTPException(503,"服务器繁忙，请稍后重试")
         try:
-            raw = pack.raw
-            if region=="japan":
-                zones = pack.meta["zones"]
-                keys = local_zones(zones, (query.origin,query.destination))
-                if keys:
-                    extra = b",".join(gzip.decompress(shard(k,zones[k]["version"])) for k in keys)
-                    raw = raw[:-2]+b","+extra+b"]}"
-            payload=b'{"feed":'+raw+b',"query":'+query.model_dump_json().encode()+b'}'
-            worker=subprocess.run([NODE,"--max-old-space-size=160",str(WEB/"atlas-bus.js")],
-                                  input=payload, capture_output=True, check=True, timeout=8,
-                                  creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),
-                                  env={k:os.environ[k] for k in ("SystemRoot","TEMP","TMP") if k in os.environ})
-            return {"routes":json.loads(worker.stdout)}
+            zones = pack.meta.get("zones", {})
+            keys = local_zones(zones, (query.origin, query.destination))
+            key = (region, version, tuple((k, zones[k]["version"]) for k in keys))
+            # Prefer a warm graph, then an empty slot. Never queue behind
+            # another journey when the second slot is free.
+            for worker in sorted(WORKERS, key=lambda w: (w.key != key, w.key is not None)):
+                if worker.lock.acquire(blocking=False):
+                    try:
+                        return {"routes": worker.run(key, pack, query)}
+                    finally:
+                        worker.lock.release()
+            raise HTTPException(503, "服务器繁忙，请稍后重试")
         except (OSError,subprocess.SubprocessError,ValueError):
             raise HTTPException(503,"服务器公共交通计算暂不可用") from None
         finally:

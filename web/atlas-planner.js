@@ -264,53 +264,94 @@ const planner = (() => {
 
   // One local worker per page. Bound tile reads and reuse paths across presets.
   const streets=new Map(), accessPaths=new WeakMap();
-  let walker, queue=Promise.resolve(), idle, serial=0, retryAfter=0;
-  function street(a,b,signal) {
-    if(typeof Worker==="undefined" || distance({geo:a},{geo:b})>10000) return Promise.resolve(null);
-    const key=[...a,...b].join(",");
-    if(streets.has(key)) return streets.get(key);
-    const task=queue.then(()=>{
-      if(signal?.aborted || Date.now()<retryAfter) {streets.delete(key);return null;}
-      clearTimeout(idle);
-      return new Promise(resolve=>{
-        const id=++serial;
-        function stop(){walker?.terminate();walker=null;}
-        function finish(value) {
-          clearTimeout(timer);
-          if(!value) streets.delete(key);
-          idle=setTimeout(stop,45000);
-          resolve(value);
+  // One worker shares decoded tiles. Keep two outstanding walks so tile I/O
+  // overlaps without duplicating the graph or flooding the map connection.
+  let walker,idle,serial=0,retryAfter=0;
+  const pending=new Map(),waiting=[];
+  function pump(){
+    clearTimeout(idle);
+    while(waiting.length && pending.size<2){
+      const task=waiting.shift();
+      if(task.signal?.aborted || Date.now()<retryAfter){task.resolve(null);continue;}
+      pending.set(task.id,task);
+      try{
+        if(!walker){
+          walker=new Worker("/atlas-japan/atlas-walk.js?v=2");
+          walker.onerror=workerFailed;
+          walker.onmessageerror=workerFailed;
+          walker.onmessage=({data})=>{
+            const task=pending.get(data.id);
+            if(!task)return;
+            clearTimeout(task.timer);
+            pending.delete(data.id);
+            task.resolve(data.result||null);
+            pump();
+          };
         }
-        const fail=()=>{retryAfter=Date.now()+30000;stop();finish(null);};
-        const timer=setTimeout(fail,6000);
-        try {
-          walker ||= new Worker("/atlas-japan/atlas-walk.js?v=1");
-          walker.onerror=fail;
-          walker.onmessage=({data})=>{if(data.id===id) data.unavailable?fail():finish(data.result);};
-          walker.postMessage({id,a,b});
-        } catch {fail();}
-      });
-    });
-    if(streets.size>=256) streets.delete(streets.keys().next().value);
-    streets.set(key,task);
-    queue=task;
-    return task;
-  }
-  // Keep timetable durations intact. Access geometry belongs to the preview,
-  // separate from the provider's unchanged transfer and fare records.
-  async function traceAccess(results,signal) {
-    const segments=new Set(results.flatMap(p=>p.legs.flatMap(l=>l.route?.segments||[])));
-    let count=0;
-    const deadline=performance.now()+12000;
-    for(const s of segments) {
-      if(signal.aborted || count>=64 || performance.now()>deadline) break;
-      if(s.mode!=="walk" || s.path.length!==2) continue;
-      const [a,b]=s.path;
-      if(distance({geo:a},{geo:b})<5) continue;
-      count++;
-      const result=await street(a,b,signal);
-      if(result) accessPaths.set(s,result);
+        task.timer=setTimeout(workerFailed,10000);
+        walker.postMessage({id:task.id,a:task.a,b:task.b});
+      }catch{workerFailed();return;}
     }
+    if(!pending.size && walker)idle=setTimeout(()=>{walker.terminate();walker=null;},45000);
+  }
+  function workerFailed(){
+    retryAfter=Date.now()+15000;
+    walker?.terminate();walker=null;
+    for(const task of pending.values()){clearTimeout(task.timer);task.resolve(null);}
+    pending.clear();
+    for(const task of waiting.splice(0))task.resolve(null);
+  }
+  function street(a,b,signal){
+    if(typeof Worker==="undefined" || distance({geo:a},{geo:b})>10000)return Promise.resolve(null);
+    const key=[...a,...b].join(",");
+    const cached=streets.get(key);
+    if(cached && !cached.signal?.aborted)return cached.promise;
+    const entry={signal};
+    entry.promise=new Promise(resolve=>waiting.push({id:++serial,a,b,signal,resolve})).then(value=>{
+      entry.signal=null;
+      if(!value && streets.get(key)===entry)streets.delete(key);
+      return value;
+    });
+    if(streets.size>=256)streets.delete(streets.keys().next().value);
+    streets.set(key,entry);
+    pump();
+    return entry.promise;
+  }
+
+  // Only transfer geometry is cosmetic. Direct walks still determine order,
+  // duration and feasibility and must be computed before ranking.
+  let tracing;
+  function traceAccess(plan){
+    if(tracing?.plan===plan)return;
+    tracing?.controller.abort();
+    tracing=null;
+    if(!plan)return;
+    const segments=[...new Set(plan.legs.flatMap(l=>l.route?.segments||[]))].filter(s=>
+      s.mode==="walk" && s.path.length===2 && !accessPaths.has(s) &&
+      distance({geo:s.path[0]},{geo:s.path[1]})>=5).slice(0,64);
+    if(!segments.length)return;
+    const controller=new AbortController(),signal=controller.signal;
+    const job=tracing={plan,controller,total:segments.length,done:0};
+    const until=performance.now()+30000;
+    async function consume(){
+      while(!signal.aborted && segments.length && performance.now()<until){
+        const s=segments.shift();
+        const result=await street(...s.path,signal);
+        if(signal.aborted || map.itinerary!==plan)return;
+        if(result)accessPaths.set(s,result);
+        job.done++;
+        if(result)map.render();
+        const note=document.getElementById("rpTracing");
+        if(note)note.textContent="正在补全步行路线 "+job.done+" / "+job.total;
+      }
+    }
+    Promise.all([consume(),consume()]).finally(()=>{
+      if(signal.aborted || map.itinerary!==plan)return;
+      job.done=job.total;
+      document.getElementById("rpTracing")?.remove();
+      const key=document.querySelector("#rpResults .rp-map-key");
+      if(key)key.innerHTML=legend(plan);
+    });
   }
 
   function providers(signal,warnings,settings) {
@@ -394,6 +435,7 @@ const planner = (() => {
     const state=currentPlan();
     map.itinerary=state ? state.results[state.index] : null;
     map.accessPaths=accessPaths;
+    traceAccess(map.itinerary);
     const key=!state && mode==="route" && map.path.length>1 ? subset.map(p=>p.key).join(",") : "";
     if(draft?.key===key) return;
     draft?.controller.abort();
@@ -443,7 +485,6 @@ const planner = (() => {
     const warnings=new Set(), controller=new AbortController();
     try {
       const results=await compute(pts,cfg,providers(controller.signal,warnings,cfg));
-      await traceAccess(results,controller.signal);
       if (mode!=="route" || source!==trip() || signature!==source.ids.join(",")) return;
       preview={trip:source,signature,results,cfg,warnings,index:1};
       show();
@@ -605,7 +646,7 @@ const planner = (() => {
       <button class="rp-go" type="submit">比较四种方案</button></div>
     </form>`;
     const form=box.querySelector("form"), f=form.elements, message=form.querySelector("[role=status]");
-    let available=false, commercial=false, regions=[], catalog=null, touched=false;
+    let available=false, commercial=false, regions=[], catalog=null, touched=false, warmup;
     if(source.schedule) f.date.value=source.schedule.date;
     function adjust() {
       for(const field of [f.from,f.to,f.multiDay,f.radius]) field.disabled=f.daily.checked;
@@ -639,6 +680,9 @@ const planner = (() => {
         if (!touched) f.transit.checked=available;
         if (!available) f.transit.checked=false;
         $("rpEngine").hidden=!(walk && ((supported && f.transit.checked) || (guide && !supported)));
+        clearTimeout(warmup);
+        if(walk && f.transit.checked && locations.some(geo=>distance({geo},{geo:locations[0]})>400))
+          warmup=setTimeout(()=>hybridBus.preload(regions,locations,signal,f.engine.value),200);
         $("rpCompute").hidden=$("rpEngine").hidden;
         $("rpEngineNote").hidden=$("rpEngine").hidden;
         f.engine.options[1].disabled=!hybridBus.canRun();
@@ -698,8 +742,6 @@ const planner = (() => {
         const results=await compute(points,cfg,providers(signal,warnings,cfg),(n,total,title)=>{
           message.textContent=`${title ? title+" · 查询班次" : "规划路段"} ${n} / ${total}`;
         });
-        message.textContent="正在匹配步行街道…";
-        await traceAccess(results,signal);
         if (!box.open || signal.aborted) return;
         if (trip()!==source || signature!==trip().ids.join(",")) throw Error("行程已更新，请关闭后重新规划");
         preview={trip:source,signature,results,cfg,warnings,index:results.findIndex(r=>r.preset===cfg.preset)};
@@ -890,6 +932,7 @@ const planner = (() => {
       ${p.legs.some(l=>l.route?.feedsUsed?.includes("seto"))?'<p class="rp-sea-note">离岛巡礼 · 请核对当日船班及返程末班。租车需自行确认并归还。</p>':""}
       ${p.legs.some(l=>l.route?.feedsUsed?.some(id=>["air","coach","regional"].includes(id)))?'<p class="rp-sea-note">跨区与特色交通为示意线路，候乘和耗时按经验估算，请核对运营时间与余票。</p>':""}
       <div class="rp-map-key">${legend(p)}</div>
+      ${tracing?.plan===p && tracing.done<tracing.total?'<small id="rpTracing" role="status">正在补全步行路线…</small>':""}
       <div class="rp-timeline">${timeline(p)}</div>
       ${["localhost","127.0.0.1"].includes(location.hostname) && p.legs.some(l=>l.b)?'<details class="rp-history"><summary>离岛参考 · 查询历史航路</summary><p>国土交通省 N09（2012 年加工资料），仅供本地非商用参考。可能已停航，不参与路线计算。</p><button data-history>加载历史航路</button></details>':""}
       <details class="rp-notes"><summary>计算说明与数据来源</summary>
@@ -946,7 +989,6 @@ const planner = (() => {
             return route && route.mode!=="transit"?route:null;
           };
           const results=await compute(p.path.flatMap(s=>s.items),next,provider);
-          await traceAccess(results,controller.signal);
           if(active===currentPlan() && active.index===index) {
             preview={...active,results,cfg:next,warnings};
             show();

@@ -10,7 +10,27 @@ const hybridBus=(()=>{
       || (navigator.connection?.saveData && region.size>512*1024);
   }
 
-  async function readPack(url,signal) {
+  const downloads=new Map();
+  function readPack(url,signal){
+    let task=downloads.get(url);
+    if(!task || task.signal.aborted){
+      task={signal,promise:download(url,signal).finally(()=>{
+        if(downloads.get(url)===task)downloads.delete(url);
+      })};
+      downloads.set(url,task);
+    }
+    // Each worker transfers ownership of its buffers.
+    return task.promise.then(buffer=>buffer.slice(0));
+  }
+  function preload(regions,locations,signal,engine){
+    if(signal.aborted || !canRun() || engine==="server" || navigator.connection?.saveData)return;
+    const region=regions.find(r=>r.id==="japan")||regions[0];
+    if(!region || (engine!=="local" && preferServer(region)))return;
+    const urls=[base+region.id+"/"+region.version];
+    for(const [id,z] of localZones(region,locations).slice(0,4))urls.push(base+id+"/"+z.version);
+    for(const url of urls)readPack(url,signal).catch(()=>{});
+  }
+  async function download(url,signal) {
     // A versioned URL also works with the normal HTTP cache when the browser
     // disallows Cache Storage (e.g. private mode).
     let cache,hit;
@@ -55,7 +75,7 @@ const hybridBus=(()=>{
         .map(path=>readPack(path,signal)));
       loaded=selected;
       signal.throwIfAborted();
-      worker ||= new Worker("/atlas-bus.js?v=9");
+      worker ||= new Worker("/atlas-bus.js?v=10");
       return new Promise((resolve,reject)=>{
         const finish=(fn,value)=>{
           clearTimeout(timer);
@@ -134,5 +154,5 @@ const hybridBus=(()=>{
       return [];
     };
   }
-  return {inside,valid,canRun,router,localZones};
+  return {inside,valid,canRun,router,localZones,preload};
 })();

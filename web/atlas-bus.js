@@ -197,7 +197,15 @@ function busNetwork(feed) {
 
 if (typeof module!=="undefined") {
   module.exports=busNetwork;
-  if (require.main===module) {
+  if (require.main===module && process.argv[2]==="--worker") {
+    let route;
+    require("node:readline").createInterface({input:process.stdin,crlfDelay:Infinity})
+      .on("line",line=>{
+        const {feed,query}=JSON.parse(line);
+        if(feed)route=busNetwork(feed);
+        process.stdout.write(JSON.stringify(route(query))+"\n");
+      });
+  } else if (require.main===module) {
     const {feed,query}=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
     process.stdout.write(JSON.stringify(busNetwork(feed)(query)));
   }
