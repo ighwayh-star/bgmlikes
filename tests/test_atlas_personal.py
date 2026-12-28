@@ -27,6 +27,13 @@ def test_journal_and_collection_sync(tmp_path):
     assert "data" not in c.get("personal?since=1").json()
     assert c.get("personal").headers["cache-control"] == "private, no-store"
     assert c.put("personal",json=dict(body, data=dict(data, heart=["bad"]))).status_code == 422
+    schedule = dict(date="2026-12-28", days=[dict(ids=[k], hotel=dict(name="新宿", geo=[35.7,139.7]))])
+    data["plans"][0]["schedule"] = schedule
+    assert c.put("personal", json=dict(body,revision=1)).is_success
+    assert c.get("personal").json()["data"] == data
+    schedule["days"][0]["hotel"]["geo"][0] = 100
+    assert c.put("personal", json=dict(body,revision=2)).status_code == 422
+    schedule["days"][0]["hotel"]["geo"][0] = 35.7
     import sqlite3
     with sqlite3.connect(path) as db:
         db.execute("INSERT INTO subscriptions(uid,bgm) VALUES(1,1)")

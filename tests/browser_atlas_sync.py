@@ -37,6 +37,8 @@ def check(browser):
     b.evaluate("togglePointAction('heart', all[1])")
     b.wait_for_function("revision===2")
     a.evaluate("togglePointAction('route', all[2])")
+    a.check('#tripPicker [data-index="0"]')
+    a.click("#tripPicker .trip-save")
     a.wait_for_function("!!conflict?.remote")
     a.click('nav [data-a=account]')
     assert a.is_visible('#journal')

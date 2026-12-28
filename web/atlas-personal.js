@@ -211,21 +211,29 @@ function openJournal() {
   }
   if (!box.open) { box.showModal(); box.scrollTop = 0; }
 }
+function validSchedule(s) {
+  if(s==null)return true;
+  const lodging=h=>h==null || (typeof h.name==="string" && h.name.trim() && h.name.length<=80 &&
+    Array.isArray(h.geo) && h.geo.length===2 && h.geo.every((v,i)=>Number.isFinite(v)&&Math.abs(v)<=(i?180:90)));
+  return typeof s.date==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && Number.isFinite(Date.parse(s.date)) &&
+    Array.isArray(s.days) && s.days.length>0 && s.days.length<=31 && s.days.every(d=>Array.isArray(d?.ids) &&
+      d.ids.length<=500 && d.ids.every(k=>typeof k==="string"&&/^\d{1,12}\/[\w-]{1,96}$/.test(k)) && lodging(d.hotel));
+}
 function mergeJournal(data) {
   const valid = a => Array.isArray(a) && a.length <= 80000 &&
     a.every(id=>typeof id==="string" && /^\d{1,12}\/[\w-]{1,96}$/.test(id));
   if (!data || !valid(data.heart) || !valid(data.check) || !Array.isArray(data.plans) ||
-      !data.plans.length || !data.plans.every(t=>typeof t?.name==="string" && t.name.length<=100 && valid(t.ids)) ||
+      !data.plans.length || !data.plans.every(t=>typeof t?.name==="string" && t.name.length<=100 && valid(t.ids) && validSchedule(t.schedule)) ||
       !Object.entries(data.visits || {}).every(([k,v])=>valid([k]) && typeof v?.note==="string" &&
         v.note.length<=1000 && typeof v.date==="string" && /^(\d{4}-\d{2}-\d{2})?$/.test(v.date))) throw Error();
   const next = {...journalData(), plans:[...state.plans], visits:{...data.visits,...state.visits}};
   if (next.plans.length === 1 && next.plans[0].name === "我的行程" && !next.plans[0].ids.length)
     next.plans = [];
   for (const m of ["heart","check"]) next[m]=[...new Set([...state[m], ...data[m]])];
-  for (const {name, ids} of data.plans)
+  for (const {name, ids, schedule} of data.plans)
     if (!(name==="我的行程" && !ids.length && next.plans.length) &&
-        !next.plans.some(t=>t.name===name && JSON.stringify(t.ids)===JSON.stringify(ids)))
-      next.plans.push({name,ids});
+        !next.plans.some(t=>t.name===name && JSON.stringify(t.ids)===JSON.stringify(ids) && (!schedule || JSON.stringify(t.schedule)===JSON.stringify(schedule))))
+      next.plans.push({name,ids,...(schedule?{schedule}:{})});
   if (next.plans.length>500 || !valid(next.heart) || !valid(next.check) ||
       new Blob([JSON.stringify(next)]).size>4000000) throw Error();
   state = next;

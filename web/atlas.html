@@ -6,11 +6,12 @@
     <link rel="icon" href="data:,">
     <title>巡礼地图 · bgmLikes</title>
 
-    <link rel="preload" as="script" href="/atlas-google.js?v=local-1">
-    <link rel="preload" as="script" href="/atlas-library.js?v=status-1">
+    <link rel="preload" as="script" href="/atlas-google.js?v=planner-8">
+    <link rel="stylesheet" href="/atlas-planner.css?v=10">
+    <link rel="preload" as="script" href="/atlas-library.js?v=status-2">
     <link rel="preload" as="script" href="/atlas-regions.js?v=batch-1">
-    <link rel="preload" as="script" href="/atlas-batch.js?v=batch-1">
-    <link rel="preload" as="script" href="/atlas-personal.js?v=bangumi-1">
+    <link rel="preload" as="script" href="/atlas-batch.js?v=batch-2">
+    <link rel="preload" as="script" href="/atlas-personal.js?v=bangumi-2">
     <script>
       // Start the large public snapshot while the HTML and map SDK are loading.
       // Only the snapshot may be reused after HTTP revalidation.
@@ -1274,6 +1275,26 @@
       #pickActions [data-a=compare] {color:white;background:#246bd6}
       #pickActions [data-a=remove] {background:#fff0f3;color:#b32a4f}
       #pickDialog button {display:block;width:100%;margin-top:9px;padding:11px;white-space:normal}
+      #tripPicker form{display:flex;flex-direction:column;gap:10px;max-height:calc(90dvh - 44px)}
+      #tripPicker [hidden]{display:none}
+      #tripPicker h2,#tripPicker p,#tripPicker button{margin:0}
+      #tripPicker .trip-subject{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;font-weight:600}
+      #tripPicker small{color:#62708a;font-size:12px;line-height:1.5}
+      #tripPicker input:not([type=checkbox]){width:100%;border:1px solid #d9e1ec;border-radius:10px;padding:10px;font-size:14px}
+      .trip-options{overflow:auto;overscroll-behavior:contain;min-height:60px}
+      .trip-options label{display:flex;align-items:center;gap:12px;padding:11px 12px;background:#f5f7fb;cursor:pointer;border-radius:12px;margin-bottom:5px;border:1px solid transparent}
+      .trip-options label:has(:checked){border-color:#f8afc7;background:#fff2f6}
+      .trip-options label:hover{border-color:var(--rose)}
+      .trip-options input{width:17px;height:17px;accent-color:var(--rose);flex:none}
+      .trip-options span{min-width:0;flex:1;overflow-wrap:anywhere}
+      .trip-options small{display:block}
+      .trip-options em{font-style:normal;font-size:12px;color:#536681}
+      #tripPicker button{padding:10px 14px;border-radius:10px;font-size:14px;background:#f0f3f8}
+      #tripPicker .trip-create{color:#225fae;background:#edf4ff}
+      #tripPicker footer{display:flex;gap:10px}
+      #tripPicker .trip-save{flex:1;background:var(--rose);color:white}
+      #tripPicker .trip-save:disabled{opacity:.45;cursor:default}
+      #tripPicker [role=status]:empty{display:none}
       #pickDialog {max-height:75dvh;overflow:auto}
       body[data-picking=works] #library .filter-line small {display:none}
       .group-pick,aside.fold #pickTools,aside.fold #pickActions,body[data-picking] aside footer,
@@ -1317,6 +1338,7 @@
       </form>
     </dialog>
     <input type="file" id="journalImport" accept=".json" hidden>
+    <dialog class="journal" id="tripPicker" aria-labelledby="tripPickerTitle"></dialog>
     <dialog class="journal" id="pickDialog"></dialog>
     <aside>
       <header>
@@ -1415,7 +1437,8 @@
       </div>
       <small id="hint">选择实景照片或允许使用相机，照片仅在本机处理。</small>
     </dialog>
-    <script src="/atlas-google.js?v=local-1"></script>
+    <dialog id="plannerDialog" aria-label="智能规划行程"></dialog>
+    <script src="/atlas-google.js?v=planner-8"></script>
     <script>
       const $ = (id) => document.getElementById(id),
         esc = (s) =>
@@ -1678,7 +1701,7 @@
                 m,
                 m === "route" ? "行程" : modes[m],
                 m,
-                ids(m).includes(p.key),
+                m==="route" ? state.plans.some(t=>t.ids.includes(p.key)) : ids(m).includes(p.key),
               ),
             )
             .join("") +
@@ -1872,6 +1895,7 @@
         // Wait until the camera settles before requesting screenshots at the new zoom.
         if (!filter) layoutScenes();
         map.path = mode === "route" ? subset.map(p => p.xy) : [];
+        planner.prepareMap();
         map.render();
       }
       function panel() {
@@ -1928,6 +1952,8 @@
                 )
                 .join("") +
               "</select>" +
+              btn("optimize", "智能规划", "route") + btn("days","分天与住宿") +
+              (planner.canUndo() ? btn("undoPlan","撤销排序") : "") +
               btn("new", "新建") +
               btn("export", "导出") +
               btn("import", "导入") +
@@ -1951,6 +1977,7 @@
         list();
       }
       function list() {
+        if (mode==="route" && planner.renderList()) return;
         if (filter) return renderScenes();
         if (comparison) return comparisonList();
         if (region && choosingPoints() && $("q").value.trim()) return searchNextRegion();
@@ -1981,7 +2008,7 @@
           (mode === "explore" ? "当前视野 · " : "") +
               rows.length +
               " 个地标" +
-              (mode === "route" ? " · 按顺序直线连接" : "");
+              (mode === "route" ? (map.itinerary ? " · 方案预览" : " · 短途沿街预览 · 灰虚线为示意") : "");
         if (
           mode === "explore" &&
           !q &&
@@ -2173,7 +2200,7 @@
           closeCard();
           if (region) showExtent(region.bounds);
           else if (filter) showExtent(subset);
-          else fit(subset);
+          else fit(map.itinerary?.path || subset);
         }
         if (a === "near") {
           if (!navigator.geolocation) return toast("浏览器不支持定位");
@@ -2211,7 +2238,8 @@
         togglePointAction(a, p);
       };
       function togglePointAction(a, p) {
-        if (!["heart", "check", "route"].includes(a)) return;
+        if (a==="route") return pickItineraries(p);
+        if (!["heart", "check"].includes(a)) return;
         const ar = ids(a),
           j = ar.indexOf(p.key);
         if (j >= 0) ar.splice(j, 1);
@@ -2224,7 +2252,7 @@
         }
         toast(
           (j >= 0 ? "已移出" : "已加入") +
-            (a === "route" ? trip().name : modes[a]),
+            modes[a],
         );
       }
       function download(url, name) {
@@ -2241,6 +2269,9 @@
       }
       $("tools").onclick = (e) => {
         const cmd = e.target.closest("button")?.dataset.a;
+        if (cmd==="days") return planner.editDays();
+        if (cmd==="optimize") return planner.open();
+        if (cmd==="undoPlan") return planner.undo();
         if (filter && ["place", "episode"].includes(cmd)) {
           grouping = cmd;
           workPanel();
@@ -2291,11 +2322,11 @@
           if (
             t.version !== 1 ||
             typeof t.name !== "string" ||
-            !Array.isArray(t.ids) ||
+            !Array.isArray(t.ids) || !validSchedule(t.schedule) ||
             !t.ids.every((k) => byId.has(k))
           )
             throw Error();
-          addPlan({ name: t.name.slice(0, 100), ids: [...new Set(t.ids)] });
+          addPlan({ name: t.name.slice(0, 100), schedule:t.schedule, ids: [...new Set(t.ids)] });
         } catch {
           toast("文件格式不符或含有本地未收录的地点");
         }
@@ -2525,12 +2556,17 @@
           closeCard();
         });
         if (!all.length) toast("尚未导入地图快照");
+        const demoId=new URLSearchParams(location.search).get("demo");
+        if (["tachikawa","tama","subway","tram","tokyo","kanto","walk","kansai","hokkaido","okinawa","seto","islands","flight"].includes(demoId))
+          planner.demo(demoId).catch(()=>toast("公交示例暂时不可用"));
       }
     </script>
-    <script src="/atlas-library.js?v=status-1"></script>
+    <script src="/atlas-library.js?v=status-2"></script>
     <script src="/atlas-regions.js?v=batch-1"></script>
-    <script src="/atlas-batch.js?v=batch-1"></script>
-    <script src="/atlas-personal.js?v=bangumi-1"></script>
+    <script src="/atlas-batch.js?v=batch-2"></script>
+    <script src="/atlas-personal.js?v=bangumi-2"></script>
+    <script src="/atlas-hybrid.js?v=9"></script>
+    <script src="/atlas-planner.js?v=15"></script>
     <script>
       start().catch((e) => {
         console.error(e);

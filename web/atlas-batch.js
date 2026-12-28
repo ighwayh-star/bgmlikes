@@ -254,12 +254,101 @@ function applyPoints(target, remove=false, index=plan) {
   if (mode===target) { draw(); list(); }
   toast((remove?"已移除 ":"已添加 ")+count+" 个地点 · "+(target==="route"?record.name:modes[target]));
 }
+function pickItineraries(point) {
+  const dialog=$("tripPicker"), selection=point?null:batch;
+  const keys=new Set(point?[point.key]:selection.keys);
+  if(!keys.size)return toast("请先选择地点");
+  const plans=state.plans.slice();
+  const counts=plans.map(p=>p.ids.reduce((n,k)=>n+Number(keys.has(k)),0));
+  const title=point?point.label||point.w.title:"已选 "+keys.size+" 个地点";
+  dialog.innerHTML=`<form>
+    <h2 id="tripPickerTitle">选择行程</h2>
+    <p class="trip-subject">${esc(title)}</p>
+    <small>${point?"可多选，取消勾选会从对应行程移除该地点":"可多选，已添加的地点会自动跳过"}</small>
+    ${plans.length>6?'<input type="search" placeholder="搜索行程" aria-label="搜索行程">':""}
+    <div class="trip-options">${plans.map((p,i)=>{
+      const full=counts[i]===keys.size;
+      return `<label><input type="checkbox" data-index="${i}" ${full?"checked":""} ${full&&!point?"disabled":""}>
+        <span><b>${esc(p.name)}</b><small>${p.ids.length} 个地点${full?" · 已添加":counts[i]?" · 已含 "+counts[i]+" 个":""}</small></span>
+        ${i===plan?"<em>当前</em>":""}</label>`;
+    }).join("")}<small hidden>没有匹配的行程</small></div>
+    <button type="button" class="trip-create" aria-expanded="false">＋ 新建行程</button>
+    <input type="text" name="newTrip" maxlength="100" placeholder="输入新行程名称" aria-label="新行程名称" hidden>
+    <small role="status"></small>
+    <footer><button type="button" class="trip-cancel">取消</button><button class="trip-save" disabled>保存</button></footer>
+  </form>`;
+  const form=dialog.querySelector("form"),name=form.elements.newTrip;
+  const boxes=[...form.querySelectorAll("[data-index]")];
+  const submit=form.querySelector(".trip-save"),status=form.querySelector("[role=status]");
+  const search=form.querySelector("[type=search]");
+  if(search)search.oninput=()=>{
+    const q=search.value.trim().toLowerCase();
+    boxes.forEach((box,i)=>box.parentElement.hidden=!plans[i].name.toLowerCase().includes(q));
+    form.querySelector(".trip-options>small").hidden=boxes.some(b=>!b.parentElement.hidden);
+  };
+  const changes=()=>boxes.filter(b=>b.checked!==b.defaultChecked);
+  function refresh(){
+    const changed=changes(),added=changed.filter(b=>b.checked).length+Number(!!name.value.trim());
+    const removed=changed.filter(b=>!b.checked).length;
+    status.textContent=[added?"加入 "+added+" 个行程":"",removed?"移出 "+removed+" 个行程":""].filter(Boolean).join(" · ");
+    submit.disabled=!added&&!removed;
+    submit.textContent=removed&&!added?"确认移除":"保存";
+  }
+  form.oninput=refresh;
+  form.querySelector(".trip-cancel").onclick=()=>dialog.close();
+  form.querySelector(".trip-create").onclick=e=>{
+    name.hidden=!name.hidden;
+    e.currentTarget.setAttribute("aria-expanded",String(!name.hidden));
+    e.currentTarget.textContent=name.hidden?"＋ 新建行程":"取消新建";
+    if(name.hidden)name.value="";else name.focus();
+    refresh();
+  };
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(submit.disabled)return;
+    if(plans.length!==state.plans.length||plans.some((p,i)=>p!==state.plans[i])||(selection&&selection!==batch)){
+      dialog.close();return toast("行程已更新，请重新选择");
+    }
+    const title=name.value.trim();
+    if(title && plans.some(p=>p.name===title)){
+      status.textContent="已有同名行程，请勾选已有行程或换个名称";name.focus();return;
+    }
+    const next=plans.slice();
+    const changed=changes();
+    for(const box of changed){
+      const i=+box.dataset.index,p=plans[i];
+      const ids=box.checked?[...new Set([...p.ids,...keys])]:p.ids.filter(k=>!keys.has(k));
+      const item=next[i]={...p,ids};
+      if(!box.checked && item.schedule){
+        item.schedule={...item.schedule,days:item.schedule.days.map(day=>({...day,ids:day.ids.filter(k=>!keys.has(k))}))
+          .filter(day=>day.ids.length||day.hotel)};
+        if(!item.schedule.days.length)delete item.schedule;
+      }
+    }
+    if(title)next.push({name:title,ids:[...keys]});
+    if(next.length>500 || next.some(p=>p.ids.length>80000) ||
+       new Blob([JSON.stringify({...journalData(),plans:next})]).size>4000000){
+      status.textContent="超过档案容量，请减少选择";return;
+    }
+    const before=state.plans;
+    state.plans=next;
+    try{save();}catch(err){state.plans=before;status.textContent=err.message;return;}
+    dialog.close();
+    if(selection)endBatch();
+    if(mode==="route" && (title||plans[plan]!==trip())){draw();panel();}
+    if(current && point===current)card(point);
+    toast(changed.length+Number(!!title)===1?
+      (title?"已新建并加入 "+title:(changed[0].checked?"已加入 ":"已移出 ")+plans[changed[0].dataset.index].name):
+      status.textContent);
+  };
+  dialog.showModal();
+}
 function pickOptions(more) {
+  if(!more)return pickItineraries();
   const dialog=$("pickDialog");
-  dialog.innerHTML='<h2>'+(more?"已选地点":"添加到行程")+'</h2>'+
-    (more ? btn("locate",batch.only?"恢复全部地点":"仅在地图查看已选地点")+btn("heart","取消想去")+btn("check","取消到访")+
-      (mode==="route"?btn("route","从当前行程移除"):"") :
-      state.plans.map((p,i)=>btn(String(i),p.name+" · "+p.ids.length+" 个地点")).join(""))+
+  dialog.innerHTML='<h2>'+"已选地点"+'</h2>'+
+    btn("locate",batch.only?"恢复全部地点":"仅在地图查看已选地点")+btn("heart","取消想去")+btn("check","取消到访")+
+      (mode==="route"?btn("route","从当前行程移除"):"")+
     btn("cancel","取消");
   dialog.onclick=e=>{
     const a=e.target.closest("button")?.dataset.a;
@@ -274,8 +363,7 @@ function pickOptions(more) {
       else map.flyTo(batch.view);
       return;
     }
-    if (more) applyPoints(a,true);
-    else applyPoints("route",false,+a);
+    applyPoints(a,true);
   };
   dialog.showModal();
 }

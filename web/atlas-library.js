@@ -771,11 +771,12 @@ function showPointMenu(trigger, p) {
     btn("check", "已到访", "check") + btn("route", "添加至行程", "route");
   for (const button of pointMenu.children) {
     const action = button.dataset.a;
-    const active = ids(action).includes(p.key);
+    const active = action==="route" ? state.plans.some(t=>t.ids.includes(p.key)) : ids(action).includes(p.key);
     button.setAttribute("aria-pressed", String(active));
     if (action === "route") {
-      button.title = (active ? "从行程移除 · " : "添加至行程 · ") + trip().name;
-      if (active) button.lastChild.textContent = "从行程移除";
+      button.title = "选择要加入或移出的行程";
+      button.setAttribute("aria-haspopup","dialog");
+      if (active) button.lastChild.textContent = "管理行程";
     }
     button.onclick = (e) => {
       closePointMenu();

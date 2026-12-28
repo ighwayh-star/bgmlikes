@@ -21,6 +21,8 @@ from .bangumi_api import BangumiAPI
 from .config import load_optional
 from .atlas_personal import register_personal
 from .atlas_accounts import register_accounts
+from .atlas_transit import register_transit
+from .atlas_hybrid import register_hybrid
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 TYPES = (2, 1, 4, 6)
@@ -139,6 +141,17 @@ def register_map(app, path, session, blocked):
             db.execute("INSERT INTO main.prefs SELECT * FROM atlas.prefs")
     session, legacy = register_accounts(app, private, session)
     register_personal(app, private, session, blocked)
+    register_transit(app, private, session)
+    register_hybrid(app)
+
+    @app.get("/atlas-planner.js")
+    def planner():
+        return FileResponse(WEB / "atlas-planner.js", media_type="text/javascript")
+
+    @app.get("/atlas-planner.css")
+    def planner_style():
+        return FileResponse(WEB / "atlas-planner.css", media_type="text/css")
+
     public = BangumiAPI("")  # Never expose private collections via the site token.
 
     @app.get("/map")
@@ -152,7 +165,7 @@ def register_map(app, path, session, blocked):
 
     @app.get("/atlas-japan/{name}")
     def japan_asset(name: str):
-        if name in {"atlas-japan.js", "style.js"}:
+        if name in {"atlas-japan.js", "style.js", "atlas-walk.js", "vector-reader.js"}:
             return FileResponse(WEB / "tokyo" / name, media_type="text/javascript")
         directory = WEB.parent / "data" / "tokyo" / "japan"
         if name not in {"japan.pmtiles", "coverage.json", "pmtiles.js", "maplibre-gl.js", "maplibre-gl.css"} or not (directory / name).is_file():

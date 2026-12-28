@@ -1,0 +1,40 @@
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    b=pw.chromium.launch(channel="chrome",args=["--enable-unsafe-swiftshader"])
+    page=b.new_page(viewport={"width":1400,"height":960})
+    page.on("pageerror",lambda err:print(err))
+    page.goto("http://127.0.0.1:8793/atlas/japan?demo=flight",wait_until="domcontentloaded")
+    page.wait_for_selector("#rpResults",timeout=45000)
+    print(page.evaluate("map.itinerary.legs[0].route?.feedsUsed"))
+    assert page.evaluate("map.itinerary.legs[0].route.feedsUsed.includes('air')")
+    base = "http://127.0.0.1:8793/v1/pilgrimage/bus"
+    regions = page.request.get(base).json()["regions"]
+    version = next(r["version"] for r in regions if r["id"]=="japan")
+    leg=page.evaluate("map.itinerary.legs[0]")
+    query=dict(origin=leg["a"]["geo"],destination=leg["b"]["geo"],estimates=True,air=True,
+               departure="2026-12-28T08:05:00+09:00",sort="time",walkLimit=25)
+    result=page.request.post(base+"/japan/"+version,data=query,headers={"X-Atlas":"1"})
+    assert result.ok, result.text()[:200]
+    assert any("air" in r["feedsUsed"] and r["minutes"]==leg["route"]["minutes"] for r in result.json()["routes"])
+    page.click(".rp-history summary")
+    page.click("[data-history]")
+    page.fill(".rp-history input","宮島")
+    page.wait_for_selector(".rp-history div p")
+    page.click("[data-apply]")
+    page.click("[data-a=days]")
+    page.click("[data-add]")
+    page.locator("#rpDays select").last.select_option("1")
+    page.locator("[data-hotel]").first.click()
+    page.fill("[data-field=name]","新宿住宿")
+    page.fill("[data-field='0']","35.68924")
+    page.fill("[data-field='1']","139.70107")
+    page.click("#plannerDialog .rp-go")
+    page.wait_for_selector("[name=daily]:checked")
+    page.click("#plannerDialog .rp-go")
+    page.wait_for_selector("#rpResults",timeout=45000)
+    print(page.evaluate("map.itinerary.legs.map(l=>[l.a.label,l.resumeDay,l.route?.minutes,l.reason])"))
+    assert page.locator(".rp-day-summary b").count()==2
+    assert page.evaluate("map.itinerary.days===2 && map.itinerary.legs[1].resumeDay===2 && map.itinerary.legs[1].route.feedsUsed.includes('air')")
+    page.click("[data-apply]")
+    assert page.evaluate("trip().ids.length===2 && trip().schedule.days[0].hotel.name==='新宿住宿'")
+    b.close()

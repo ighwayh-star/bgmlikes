@@ -1,0 +1,32 @@
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    b=pw.chromium.launch(channel="chrome",args=["--enable-unsafe-swiftshader"])
+    page=b.new_page(viewport={"width":1400,"height":960})
+    page.on("pageerror",lambda err:print(err))
+    page.goto("http://127.0.0.1:8793/atlas/japan",wait_until="domcontentloaded")
+    page.wait_for_function("ready")
+    page.evaluate("""()=>addPlan({name:'夏日口袋',ids:['363957/unbkvzoht','363957/v3aappcio','363957/4qvzlvi','543360/d97w2xd','363957/p02bpg','543360/dh8obdd']})""")
+    page.click("[data-a=optimize]")
+    page.click(".rp-advanced summary")
+    page.fill("#plannerDialog [name=date]","2026-12-28")
+    page.fill("#plannerDialog [name=begin]","08:00")
+    page.check("[name=islandBike]")
+    page.click("#plannerDialog .rp-go")
+    page.wait_for_selector("#rpResults",timeout=45000)
+    print(page.evaluate("map.itinerary.legs.map(l=>[l.a.label,l.route?.minutes,l.reason,l.reference])"))
+    assert page.evaluate("map.itinerary.legs.some(l=>l.reference && l.route)")
+    if page.locator(".rp-gap").count():
+        page.locator(".rp-gap input").first.fill("90")
+        page.locator(".rp-gap button").first.click()
+        page.wait_for_function("map.itinerary.legs.some(l=>l.route?.mode==='manual')",timeout=15000)
+        print("manual ok")
+    page.goto("http://127.0.0.1:8793/atlas/japan?demo=islands",wait_until="domcontentloaded")
+    page.wait_for_selector("#rpResults", timeout=45000)
+    assert page.evaluate("map.itinerary.gaps===0 && map.itinerary.days===2")
+    assert page.evaluate("map.itinerary.legs.find(l=>l.resumeDay===2).a.gateway")
+    text=page.inner_text("#rpResults")
+    for expected in ("直島町営バス","参考开船","候船及换乘","快速マリンライナー","第 2 天"):
+        assert expected in text, expected
+    page.click("[data-apply]")
+    assert page.evaluate("trip().ids.length===6")
+    b.close()

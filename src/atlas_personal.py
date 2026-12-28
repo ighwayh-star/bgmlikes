@@ -15,9 +15,25 @@ Point = Annotated[str, Field(pattern=r"^[0-9]{1,12}/[a-zA-Z0-9_-]{1,96}$")]
 Points = Annotated[list[Point], Field(max_length=80000)]
 
 
+class Lodging(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    geo: tuple[Annotated[float, Field(ge=-90, le=90)], Annotated[float, Field(ge=-180, le=180)]]
+
+
+class TravelDay(BaseModel):
+    ids: Annotated[list[Point], Field(max_length=500)]
+    hotel: Lodging | None = None
+
+
+class Schedule(BaseModel):
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    days: list[TravelDay] = Field(min_length=1, max_length=31)
+
+
 class Plan(BaseModel):
     name: str = Field(max_length=100)
     ids: Points
+    schedule: Schedule | None = None
 
 
 class Visit(BaseModel):
@@ -83,7 +99,7 @@ def register_personal(app, path, session, blocked):
         uid = identity(request, response)
         if body.owner != uid:
             raise HTTPException(409, "账号已切换，请刷新页面")
-        payload = body.data.model_dump_json()
+        payload = body.data.model_dump_json(exclude_none=True)
         if len(payload.encode()) > 4_000_000:
             raise HTTPException(413, "记录过大，请先导出备份")
         with closing(sqlite3.connect(path)) as db, db:

@@ -1,0 +1,176 @@
+/* Route sheet: the stop rail uses the same numbering and colours as the map. */
+#plannerDialog, #rpResults, aside:has(#plans) {
+  --ink:#192943;--muted:#61718a;--line:#e4eaf1;--paper:#f5f7fb;--pink:#d72f65;
+  font-family:"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  color:var(--ink);font-variant-numeric:tabular-nums;
+}
+:is(#plannerDialog,#rpResults) :is(input,select,button){font-family:inherit}
+:is(#plannerDialog,#rpResults) [hidden]{display:none!important}
+:is(#plannerDialog,#rpResults) :is(button,select,summary,input,a):focus-visible{outline:2px solid #2368c9;outline-offset:2px}
+:is(#plannerDialog,#rpResults) svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+:is(#plannerDialog,#rpResults) small{display:block;font-size:12px;color:var(--muted);font-weight:400;line-height:1.55}
+:is(#plannerDialog,#rpResults) summary{cursor:pointer;font-size:13px;font-weight:600}
+#tools [data-a=optimize], #plannerDialog .rp-go,#rpResults .rp-go{background:var(--pink);color:white;font-weight:650}
+#tools [data-a=optimize]{display:inline-flex;align-items:center;gap:5px}
+#tools [data-a=optimize] svg{width:16px;height:16px}
+aside:has(#plans) #plans{font:inherit;font-weight:600;border-radius:9px;background-color:var(--paper);padding:10px}
+aside:has(#plans) #tools button{font-size:13px;padding:8px 10px}
+aside:has(#plans) #list>.row{padding:12px 0}
+aside:has(#plans) #list>.row img{border-radius:7px}
+aside:has(#plans) #list>.row b{font-size:15px;line-height:1.5}
+aside:has(#plans) #list>.row small{margin-top:4px;color:var(--muted)}
+aside:has(#rpResults) header .search,aside:has(#rpResults) #tools>*:not(#plans,[data-a=optimize],[data-a=undoPlan]),aside:has(#rpResults) #summary{display:none}
+aside:has(#rpResults) #tools{display:flex;flex-wrap:nowrap;gap:8px;margin:6px 0 2px;align-items:center}
+aside:has(#rpResults) #tools #plans{min-width:0;flex:1;width:0;font-size:14px}
+aside:has(#rpResults) #tools button{white-space:nowrap;flex:none}
+aside:has(#rpResults) #tools [data-a=optimize]{color:var(--pink);background:#fff0f5}
+aside:has(#rpResults) #list{padding:0 16px;scrollbar-width:thin;overscroll-behavior:contain}
+#plannerDialog{border:0;border-radius:20px;width:min(550px,95vw);max-height:93dvh;padding:0;background:white;box-shadow:0 20px 60px #14223e36;overscroll-behavior:contain}
+#plannerDialog::backdrop{background:#1b304664;backdrop-filter:blur(3px)}
+#plannerDialog form{display:grid;grid-template-columns:minmax(0,1fr);gap:17px;padding:24px 26px 0}
+.rp-head{display:flex;gap:12px;align-items:center}
+#plannerDialog .rp-head svg{background:#ffeaf2;color:var(--pink);width:43px;height:43px;padding:10px;border-radius:13px}
+.rp-head h2{font-size:21px;letter-spacing:.02em;line-height:1.4;margin:0 0 2px}
+.rp-head small{overflow-wrap:anywhere}
+.rp-head .rp-close{margin-left:auto;flex:none;background:var(--paper);border-radius:50%;color:var(--muted);font-size:22px;width:32px;height:32px;padding:0}
+#plannerDialog .rp-grid,.rp-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+#plannerDialog :is(fieldset,label,legend){font-weight:600;font-size:13px;min-width:0;line-height:1.5}
+#plannerDialog fieldset{padding:0;border:0;margin:0}
+#plannerDialog legend{padding:0;margin-bottom:7px}
+#plannerDialog :is(select,input:not([type=radio],[type=checkbox])){display:block;font-size:14px;font-weight:450;width:100%;min-width:0;min-height:40px;margin-top:5px;padding:8px 10px;border-radius:9px;color:var(--ink);background:var(--paper);border:1px solid var(--line);text-overflow:ellipsis}
+.rp-ends label:before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--pink)}
+.rp-ends label+label:before{background:#213655}
+#plannerDialog fieldset .rp-grid{gap:8px}
+#plannerDialog .rp-choice{cursor:pointer;padding:9px 11px 9px 34px;border:1px solid var(--line);border-radius:10px;position:relative;font-size:14px}
+#plannerDialog .rp-choice input{position:absolute;left:10px;top:13px;margin:0;accent-color:var(--pink)}
+#plannerDialog .rp-choice:has(:checked){color:#c52659;border-color:#eb7399;background:#fff4f7}
+#plannerDialog .rp-toggle{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#plannerDialog input:is([type=checkbox],[type=radio]){width:16px;height:16px;accent-color:var(--pink);margin:0}
+#rpService{margin-left:auto}
+#rpEngine{margin-top:-8px}
+#rpEstimateNote{margin:3px 0 0 23px}
+.rp-advanced{padding-top:13px;border-top:1px solid var(--line)}
+.rp-advanced summary{display:flex;justify-content:space-between;color:#43536b;list-style:none}
+.rp-advanced[open] summary svg{rotate:180deg}
+.rp-advanced>*+*{margin-top:10px}
+.rp-times{grid-template-columns:1.3fr 1fr 1fr;gap:10px}
+#plannerDialog [role=status]{margin:0;color:#a42350;font-size:13px}
+#plannerDialog [role=status]:empty{display:none}
+#plannerDialog .rp-controls,#rpResults .rp-controls{position:sticky;bottom:0;display:flex;gap:10px;z-index:2;background:#fff;border-top:1px solid var(--line);padding:12px 0}
+#plannerDialog .rp-controls{padding:14px 0 18px}
+:is(#plannerDialog,#rpResults) .rp-controls button{border:0;padding:11px 16px;border-radius:10px;font-size:14px;font-weight:600;background:#eff3f8;color:var(--ink)}
+.rp-controls .rp-go{flex:1}
+:is(#plannerDialog,#rpResults) .rp-go:hover{background:#c02355}
+#rpResults{font-size:14px;line-height:1.5}
+.rp-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line)}
+#rpResults .rp-tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:white;font-size:13px;font-weight:600;color:var(--muted);padding:10px 0 9px}
+#rpResults .rp-tabs button[aria-pressed=true]{color:var(--pink);border-color:currentColor}
+#rpResults .rp-tabs button[aria-pressed=true] small{color:inherit;font-weight:600}
+#rpResults .rp-tabs button:hover{background:#fff6f9}
+.rp-totals{padding:17px 0 15px;border-bottom:1px solid var(--line)}
+.rp-caption,.rp-cost{font-size:13px;color:var(--muted)}
+.rp-cost{float:right;text-align:right;line-height:1.8}
+.rp-cost span{display:block;color:var(--ink);font-size:15px;font-weight:600}
+.rp-number{display:block;font-size:34px;letter-spacing:-.04em;line-height:1.28;font-weight:700}
+#rpResults .rp-number em{font-size:15px;font-style:normal;font-weight:500;margin:0 7px 0 4px;color:var(--ink);letter-spacing:0}
+.rp-bar{clear:both;display:flex;gap:3px;overflow:hidden;height:7px;border-radius:6px;margin:12px 0 9px}
+#rpResults .ride{--tone:#356cc9}
+#rpResults .foot{--tone:#07856a}
+#rpResults .wait{--tone:#eea139}
+.rp-bar i,.rp-key span:before{background:var(--tone)}
+.rp-key{display:flex;gap:5px 14px;flex-wrap:wrap;font-size:12px;color:#475771}
+.rp-key span:before{content:"";width:7px;height:7px;display:inline-block;border-radius:50%;margin:0 5px 1px 0}
+.rp-key b{font-size:14px;color:var(--ink)}
+.rp-stay{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);margin-top:10px}
+.rp-route-heading{display:flex;justify-content:space-between;align-items:center;margin:17px 0 12px;font-size:16px}
+.rp-route-heading span{color:var(--muted);font-size:12px}
+.rp-stage{position:relative}
+.rp-stage:not(:last-child):before{content:"";position:absolute;left:12px;top:23px;bottom:-22px;border-left:2px solid #d4deec}
+.rp-stop{display:flex;align-items:center;gap:11px;position:relative}
+.rp-stop>span{background:#213655;color:white;border-radius:50%;width:26px;line-height:26px;font-weight:700;text-align:center;box-shadow:0 0 0 4px white;flex:none}
+.rp-stage:first-child .rp-stop>span{background:var(--pink)}
+#rpResults .rp-stop button{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:9px;color:var(--ink);text-align:left;background:none;padding:0}
+.rp-stop button span{min-width:0;overflow-wrap:anywhere}
+.rp-stop button b{font-size:16px;line-height:1.4}
+.rp-stop button:hover b{color:var(--pink)}
+.rp-stop img{width:72px;height:45px;border-radius:7px;object-fit:cover}
+.rp-leg,.rp-gap,.rp-scenes{margin:10px 0 12px 37px}
+.rp-leg{padding:12px 13px;background:var(--paper);border-radius:11px;font-size:13px}
+.rp-segment,.rp-segment b,.rp-segment a{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.rp-segment b{font-size:14px}
+.rp-segment{display:grid;grid-template-columns:auto minmax(0,1fr) auto}
+.rp-segment span{line-height:1.4}
+aside:has(#rpResults.rp-demo) #tools{display:none}
+.rp-step small{margin-top:2px}
+.rp-step b,.rp-step small{line-break:strict;text-wrap:pretty}
+.rp-segment span{color:var(--muted);font-size:12px}
+#rpResults .rp-segment a{margin-left:auto;gap:0;padding:0;background:none;flex:none;color:#205abd;font-size:12px;text-decoration:none}
+.rp-step{display:grid;grid-template-columns:17px minmax(0,1fr) auto;gap:7px;margin-top:10px;overflow-wrap:anywhere;align-items:baseline}
+.rp-step>svg{align-self:start;margin-top:2px;color:var(--tone)}
+.rp-step.rail{--tone:#286dd7}
+.rp-step.bus{--tone:#bd6418}
+.rp-step b{font-weight:600}
+.rp-step.foot b{color:#3b675f;font-weight:450}
+.rp-step-time{text-align:right;font-weight:600}
+#rpResults .rp-step em{font-style:normal;font-size:11px;color:#345eb0;background:#e4ebfc;padding:1px 5px;border-radius:4px;margin-left:5px}
+.rp-other{margin-top:10px;padding-top:9px;border-top:1px solid #dfe6ef}
+.rp-other small{margin-top:6px}
+.rp-other summary,.rp-scenes summary,.rp-notes summary{color:var(--muted);font-size:12px}
+.rp-notes{margin:16px 0;font-size:12px;color:var(--muted)}
+.rp-notes p{margin:6px 0}
+.rp-credit a{color:#385d90}
+.rp-gap,.rp-alert{font-size:13px;color:#ab3c22}
+@media(max-width:760px){
+  aside:not(.fold):has(#rpResults){height:62dvh}
+  aside:has(#plans):not(.fold) header{max-height:60%;overflow:auto}
+  aside:has(#plans):not(.fold) #tools{gap:5px}
+  aside:has(#plans) #tools button{padding:7px}
+  #plannerDialog form{padding:16px 16px 0;gap:13px}
+  #plannerDialog .rp-grid{gap:10px}
+  .rp-times{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rp-times label:first-child{grid-column:1/-1}
+  #plannerDialog .rp-choice{padding-left:30px;padding-right:4px}
+  #plannerDialog .rp-choice input{left:7px}
+  #plannerDialog .rp-choice small{font-size:11px}
+  .rp-key{gap:4px 9px}
+  .rp-leg{padding:10px}
+}
+
+
+.rp-map-key{display:flex;flex-wrap:wrap;gap:7px 15px;margin:-3px 0 18px;color:#435573;font-size:12px;font-weight:600}
+.rp-map-key span{display:inline-flex;align-items:center;gap:6px}
+.rp-map-key span:before{content:"";width:23px;border-top:4px solid var(--line);border-radius:3px}
+.rp-map-key .rp-line-walk:before{border-top-style:dotted}
+.rp-map-key .rp-line-gap:before{border-top:3px dashed var(--line)}
+.rp-leg{border-left:4px solid var(--line);background:color-mix(in srgb,var(--line) 5%,white)}
+.rp-segment>b svg{color:var(--line)}
+.rp-stop>span{background:#142f59}
+.rp-stage:first-child .rp-stop>span{background:#e32764}
+
+.rp-reference{display:block;color:#915512;margin-bottom:6px}
+.rp-sea-note{font-size:13px;line-height:1.6;background:#eef9fb;color:#126675;padding:10px 12px;border-radius:10px}
+.rp-step small a{color:#076a87;text-decoration:underline;text-underline-offset:3px}
+
+.rp-custom{display:flex;gap:8px;align-items:center;margin-top:8px}
+.rp-custom input{width:86px;padding:6px 8px;border-radius:8px;border:1px solid #c8d5e3;color:#213655;background:white}
+#rpResults .rp-custom button{padding:7px 10px;background:#e5eefc;color:#215194;font-size:13px;border-radius:8px}
+.rp-map-key .rp-line-manual:before{border-top:3px dashed var(--line)}
+#rpDays{display:grid;gap:14px;min-width:0}
+#rpDays section{padding:12px;background:#f5f7fc;border-radius:14px;display:grid;gap:8px;min-width:0}
+#rpDays header,#rpDays [data-pos]{display:flex;align-items:center;gap:4px;font-size:13px}
+#rpDays header{justify-content:space-between;font-weight:700}
+#rpDays [data-pos] span{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#rpDays [data-pos] select{width:88px;margin:0;padding:5px;font-size:12px}
+#rpDays button,#plannerDialog [data-add],.rp-history button{padding:7px 9px;border-radius:9px;background:white;color:#2164ad;font-size:13px}
+#rpDays button:disabled{opacity:.35}
+#plannerDialog [data-add]{border:1px dashed #b2c6de}
+.rp-history{margin:14px 0;font-size:13px;color:#435875;background:#f3f6fa;border-radius:12px;padding:12px}
+.rp-history :is(input,select){width:100%;margin:4px 0;border:1px solid #dde3ec;padding:8px;border-radius:8px}
+.rp-day-summary{display:grid;gap:6px;margin:12px 0;font-size:12px}
+.rp-day-summary div{display:flex;flex-wrap:wrap;gap:5px 12px;align-items:center;padding:9px 11px;border-radius:9px;background:#f2f6fb}
+.rp-day-summary b{color:#204d8d}
+.rp-day-summary em{font-style:normal;color:#b24324}
+#rpResults .rp-transfer{display:flex;gap:9px;align-items:center;width:100%;padding:6px 9px;margin:12px 0 4px;border-radius:9px;border:1px solid #eed292;background:#fff7df;color:#213553;text-align:left;font-size:13px;font-weight:650}
+#rpResults .rp-transfer strong{border-radius:6px;background:#213553;color:#ffda74;padding:3px 7px;flex:none;font-size:12px}
+#rpResults .rp-transfer span{flex:1;overflow-wrap:anywhere}
+#rpResults .rp-transfer:not(:disabled):hover{background:#ffedba;border-color:#e9af3c}

@@ -1,5 +1,7 @@
 // Application coordinates are [longitude, latitude]. Google uses a 256px
 // world at zoom 0, while the atlas thresholds use a 512px world.
+const routeColors={air:"#7140cf",coach:"#ab3166",ropeway:"#087986",walk:"#00835f",bus:"#d85b09",train:"#1559e8",transit:"#1559e8",
+  ferry:"#00869a",drive:"#7943cf",bike:"#087f99",manual:"#657185",gap:"#657185"};
 function mercator([lng, lat]) {
   const phi = Math.max(-85.051129, Math.min(85.051129, lat)) * Math.PI / 180;
   return {
@@ -72,6 +74,143 @@ function journalSprite(mask) {
   const sprite={canvas,width,label:symbols.map(s=>s.label).join("、"),url:canvas.toDataURL()};
   journalSprites.set(mask,sprite);
   return sprite;
+}
+
+// Compare only nearby, visible edges in CSS pixels. Intersections and
+// non-shared portions keep their original geographic positions.
+function separateRoutes(lines,x,y,w,h,scale) {
+  if(lines.length<2)return;
+  const grid=new Map(),edges=[];
+  function overlap(a,b) {
+    const dx=b.x-a.x,dy=b.y-a.y;
+    const start=dx*a.u+dy*a.v, dot=a.u*b.u+a.v*b.v;
+    const end=start+dot*b.len;
+    const lo=Math.max(0,Math.min(start,end)),hi=Math.min(a.len,Math.max(start,end));
+    if(hi-lo<Math.min(5,.75*Math.min(a.len,b.len)))return;
+    const normal=dy*a.u-dx*a.v, slope=(a.u*b.v-a.v*b.u)/dot;
+    const gap=t=>normal+(t-start)*slope;
+    if(Math.max(Math.abs(gap(lo)),Math.abs(gap(hi)))>6)return;
+    // Parallel tracks with a small existing gap move away from each other.
+    const mid=gap((lo+hi)/2);
+    const side=Math.abs(mid)>.6?-Math.sign(mid):Math.sign(a.id-b.id);
+    a.runs.push({lo,hi,id:b.id,side});
+    b.runs.push({lo:((dot>0?lo:hi)-start)/dot,hi:((dot>0?hi:lo)-start)/dot,id:a.id,side:-side*Math.sign(dot)});
+  }
+  for(const [id,line] of lines.entries()){
+    if(!line.mode)continue;
+    const list=edges[id]=[];
+    for(let j=1;j<line.pts.length;j++){
+      const a=line.pts[j-1],b=line.pts[j],ax=x(a),ay=y(a),dx=x(b)-ax,dy=y(b)-ay;
+      const len=Math.hypot(dx,dy);
+      if(!len)continue;
+      const e={id,x:ax,y:ay,u:dx/len,v:dy/len,len,runs:[],a,b};
+      list.push(e);
+      if(len<.5)continue;
+      let lo=0,hi=len;
+      for(const [pos,unit,max] of [[ax,e.u,w],[ay,e.v,h]]){
+        if(!unit){if(pos< -48||pos>max+48)hi=-1;continue;}
+        const p=(-48-pos)/unit,q=(max+48-pos)/unit;
+        lo=Math.max(lo,Math.min(p,q));hi=Math.min(hi,Math.max(p,q));
+      }
+      if(hi<lo)continue;
+      const seen=new Set(),cells=new Set();
+      for(let t=lo;t<hi+40;t+=40){
+        const col=Math.floor((ax+e.u*Math.min(t,hi))/64),row=Math.floor((ay+e.v*Math.min(t,hi))/64);
+        const key=row*65536+col;
+        if(cells.has(key))continue;
+        cells.add(key);
+        for(const d of [-65536,0,65536])for(const k of [-1,0,1]){
+          for(const other of grid.get(key+d+k)||[]){
+            if(other.id===id||seen.has(other))continue;
+            seen.add(other);
+            if(Math.abs(other.u*e.v-other.v*e.u)<.09)overlap(e,other);
+          }
+        }
+      }
+      for(const key of cells){
+        if(!grid.has(key))grid.set(key,[]);
+        grid.get(key).push(e);
+      }
+    }
+  }
+  edges.forEach((list,id)=>{
+    if(!list.some(e=>e.runs.length))return;
+    const pts=[];
+    for(const {a,b,u,v,len,runs} of list){
+      if(!runs.length){pts.push(a,b);continue;}
+      const cuts=[0,len,...runs.flatMap(r=>[r.lo,r.hi])].sort((a,b)=>a-b);
+      for(let i=1;i<cuts.length;i++){
+        const l=cuts[i-1],r=cuts[i],mid=(l+r)/2;
+        if(r-l<.001)continue;
+        const neighbours=new Map(runs.filter(s=>s.lo<=mid&&mid<=s.hi).map(s=>[s.id,s.side]));
+        const offset=[...neighbours.values()].reduce((n,k)=>n+k,0)*Math.min(5,18/(neighbours.size||1));
+        for(const t of [l,r])pts.push({x:a.x+(t*u-offset*v)/scale,y:a.y+(t*v+offset*u)/scale});
+      }
+    }
+    lines[id].pts=pts;
+  });
+}
+
+function transitSections(route){
+  if(route?.segments)return route.segments;
+  if(route?.steps?.length && route.path?.length===route.steps.length+1)
+    return route.steps.map((s,i)=>({mode:s.mode,path:route.path.slice(i,i+2)}));
+}
+
+function routeTransfers(legs){
+  const changes=[];
+  for(const {route} of legs){
+    const rides=(route?.steps||[]).filter(s=>s.mode!=="walk");
+    const sections=transitSections(route)?.filter(s=>s.mode!=="walk");
+    for(let i=1;i<rides.length;i++){
+      const prev=rides[i-1],step=rides[i];
+      const from=sections?.[i-1]?.path.at(-1),to=sections?.[i]?.path[0];
+      const name=step.origin||prev.destination||"换乘";
+      changes.push({num:changes.length+1,name,step,from,to,exit:prev.destination});
+    }
+  }
+  return changes;
+}
+
+function drawTransfers(ctx,changes,occupied,x,y,w,h){
+  ctx.font='bold 12px system-ui,sans-serif';
+  ctx.textBaseline="middle";
+  const project=([lat,lon])=>{const p=mercator([lon,lat]);return [x(p),y(p)];};
+  const visible=[];
+  for(const change of changes){
+    if(!change.to || !change.from)continue;
+    const [px,py]=project(change.to),[ax,ay]=project(change.from);
+    if(px< -20||py< -20||px>w+20||py>h+20)continue;
+    visible.push({...change,px,py});
+    for(const [cx,cy] of Math.hypot(px-ax,py-ay)>24?[[ax,ay],[px,py]]:[[px,py]]){
+      if(occupied.some(([l,t,r,s])=>cx>=l-10&&cx<=l+r+10&&cy>=t-10&&cy<=t+s+10))continue;
+      ctx.beginPath();ctx.arc(cx,cy,10,0,Math.PI*2);
+      ctx.lineWidth=4;ctx.strokeStyle="white";ctx.stroke();
+      ctx.fillStyle="#ffcc50";ctx.fill();
+      ctx.strokeStyle="#283553";ctx.lineWidth=2;ctx.stroke();
+      ctx.fillStyle="#172843";ctx.textAlign="center";ctx.fillText("⇄",cx,cy,15);
+      occupied.push([cx-10,cy-10,20,20]);
+    }
+  }
+  for(const {px,py,num,name} of visible){
+    const title=name.length>11?name.slice(0,10)+"…":name;
+    const tag="换"+num,tw=Math.ceil(ctx.measureText(tag).width)+14;
+    for(const width of [tw+Math.ceil(ctx.measureText(title).width)+14,tw]){
+      const box=[[14,-13],[-14-width,-13],[-width/2,-43],[-width/2,17],[13,-40],[-13-width,-40],[13,14],[-13-width,14],[33,-13],[-33-width,-13],[30,-51],[-30-width,-51],[30,25],[-30-width,25],[30,-83],[-30-width,-83],[30,57],[-30-width,57]]
+        .map(([dx,dy])=>[Math.round(px+dx),Math.round(py+dy)])
+        .find(([a,b])=>a>=3&&a+width<=w-3&&b>=3&&b+26<=h-3&&!occupied.some(([l,t,r,s])=>a<l+r+3&&a+width+3>l&&b<t+s+3&&b+29>t));
+      if(!box)continue;
+      const [a,b]=box;
+      occupied.push([a,b,width,26]);
+      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(Math.max(a+5,Math.min(px,a+width-5)),Math.max(b+5,Math.min(py,b+21)));
+      ctx.strokeStyle="#233451";ctx.lineWidth=1.5;ctx.stroke();
+      ctx.beginPath();ctx.roundRect(a,b,width,26,8);
+      ctx.fillStyle="#213553";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();
+      ctx.textAlign="left";ctx.fillStyle="#ffda74";ctx.fillText(tag,a+7,b+13);
+      if(width>tw){ctx.fillStyle="white";ctx.fillText(title,a+tw+2,b+13);}
+      break;
+    }
+  }
 }
 
 class AtlasMap {
@@ -344,13 +483,77 @@ class AtlasMap {
       ctx.fill("evenodd");
       ctx.globalAlpha = 1;
     }
-    if (this.layers.route && this.path.length > 1) {
-      trace(this.path);
-      ctx.strokeStyle = "#da3769";
-      ctx.lineWidth = 4;
-      ctx.setLineDash([8,4]);
-      ctx.stroke();
+    const legs=this.layers.route && (this.itinerary?.legs || this.draft);
+    if(legs) {
+      ctx.save();
+      ctx.lineJoin=ctx.lineCap="round";
+      const lines=[],stations=[];
+      const paint=(path,mode,estimate=false)=>{
+        if(!path || path.length<2) return;
+        const pts=path.map(([lat,lng])=>mercator([lng,lat]));
+        const color=routeColors[mode] || routeColors.gap;
+        lines.push({pts,color,mode,estimate});
+        if(mode && mode!=="walk") stations.push([pts[0],color],[pts.at(-1),color]);
+      };
+      const walk=(a,b,road)=>{
+        if(!road) {paint([a,b]);return;}
+        if(road.offsets[0]>2) paint([a,road.path[0]]);
+        paint(road.path,"walk");
+        if(road.offsets[1]>2) paint([road.path.at(-1),b]);
+      };
+      for(const {a,b,route:r} of legs) {
+        if(!b) continue;
+        const sections=transitSections(r);
+        if(sections) {
+          for(const s of sections) {
+            if(s.mode==="walk" && s.path.length===2) walk(...s.path,this.accessPaths?.get(s));
+            else paint(s.path,s.mode,s.estimated);
+          }
+        } else if(r?.street) walk(a.geo,b.geo,r);
+        else paint([a.geo,...(r?.path||[]),b.geo],r?.approx || r?.mode==="manual"?null:r?.mode,r?.estimated);
+      }
+      separateRoutes(lines,x,y,w,h,scale);
+      // White casing beneath every line keeps junctions continuous.
+      for(const casing of [true,false]) for(const {pts,color,mode,estimate} of lines) {
+        const walk=mode==="walk";
+        trace(pts);
+        ctx.lineWidth=(walk?6:mode?7:3)+(casing?4:0);
+        ctx.strokeStyle=casing?"#fff":color;
+        ctx.setLineDash(!mode?[5,8]:walk?[.5,9]:estimate?[20,7]:[]);
+        ctx.stroke();
+      }
       ctx.setLineDash([]);
+      // Space direction chevrons by screen distance, even on dense tracks.
+      for(const {pts,mode,color} of lines) {
+        if(!mode) continue;
+        let left=54;
+        for(let i=1;i<pts.length;i++) {
+          const ax=x(pts[i-1]),ay=y(pts[i-1]),dx=x(pts[i])-ax,dy=y(pts[i])-ay;
+          const length=Math.hypot(dx,dy);
+          if(!length) continue;
+          if(Math.max(ax,ax+dx)<0 || Math.min(ax,ax+dx)>w || Math.max(ay,ay+dy)<0 || Math.min(ay,ay+dy)>h){
+            left=((left-length)%108+108)%108;
+            continue;
+          }
+          for(;left<length;left+=108) {
+            const px=ax+dx*left/length,py=ay+dy*left/length;
+            if(length<12 || px<0 || px>w || py<0 || py>h) continue;
+            ctx.save();
+            ctx.translate(px,py);ctx.rotate(Math.atan2(dy,dx));
+            ctx.beginPath();ctx.moveTo(-3,-4);ctx.lineTo(2,0);ctx.lineTo(-3,4);
+            ctx.strokeStyle=color;ctx.lineWidth=5;ctx.stroke();
+            ctx.strokeStyle="white";ctx.lineWidth=2.2;ctx.stroke();
+            ctx.restore();
+          }
+          left-=length;
+        }
+      }
+      for(const [pt,color] of stations) {
+        ctx.beginPath();ctx.arc(x(pt),y(pt),6,0,2*Math.PI);
+        ctx.fillStyle="white";ctx.fill();
+        ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
+      }
+      ctx.restore();
     }
     this.hits = [];
     const radius = Math.min(8,Math.max(3.3,3.4+z*0.25));
@@ -420,6 +623,40 @@ class AtlasMap {
       }
       ctx.restore();
     }
+    if (legs?.length) {
+      ctx.save();
+      ctx.font="800 14px system-ui";
+      ctx.textAlign="center";
+      ctx.textBaseline="middle";
+      const stops=[...new Set(this.itinerary?.path || [...legs.map(l=>l.a),legs.at(-1).b])];
+      const occupied=stops.map(({geo:[lat,lng]},i)=>{
+        const p=mercator([lng,lat]),r=i>=99?21:17;
+        return [x(p)-r,y(p)-r,2*r,2*r];
+      });
+      ctx.save();
+      drawTransfers(ctx,routeTransfers(legs),occupied,x,y,w,h);
+      ctx.restore();
+      stops.forEach((stop,i)=>{
+        const xy=mercator([stop.geo[1],stop.geo[0]]);
+        const px=x(xy), py=y(xy), r=i>=99?19:15;
+        ctx.beginPath();
+        ctx.arc(px,py,r,0,2*Math.PI);
+        ctx.shadowColor="rgba(14,33,70,.32)";ctx.shadowBlur=6;ctx.shadowOffsetY=2;
+        ctx.fillStyle=i===0?"#e32764":"#142f59";
+        ctx.fill();
+        ctx.shadowColor="transparent";
+        ctx.lineWidth=3;
+        ctx.strokeStyle="white";
+        ctx.stroke();
+        ctx.fillStyle="white";
+        ctx.fillText(String(i+1),px,py);
+        const hit=stop.items?stop.items[0]:stop;
+        if (hit) this.hits.push({point:hit,x:px,y:py,radius:r});
+      });
+      ctx.restore();
+    }
     for (const marker of this.markers) this.position(marker,x(marker.xy),y(marker.xy));
   }
 }
+
+if(typeof module!=="undefined") module.exports={separateRoutes,routeTransfers};

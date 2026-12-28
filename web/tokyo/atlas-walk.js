@@ -1,0 +1,166 @@
+// Approximate pedestrian graph from the local Protomaps roads layer.
+importScripts("pmtiles.js","vector-reader.js");
+const archive=new pmtiles.PMTiles(new URL("japan.pmtiles",location.href).href);
+const tiles=new Map(), extent=4096;
+const project=([lat,lng],n)=>[(lng+180)/360*n,
+  (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*n/2];
+const unproject=([x,y],n)=>[Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI,x/n*360-180];
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const allowed=new Set("footway steps sidewalk crossing pedestrian living_street path residential unclassified service tertiary secondary primary tertiary_link secondary_link primary_link".split(" "));
+async function read(z,x,y) {
+  const tile=await archive.getZxy(z,x,y);
+  const layer=tile && atlasVector.decode(tile.data), edges=[];
+  if(!layer) return edges;
+  for(let i=0;i<layer.length;i++){
+    const f=layer.feature(i), p=f.properties, type=p.kind_detail;
+    if(f.type!==2 || !allowed.has(type) || ["no","private"].includes(p.access) || p.foot==="no") continue;
+    const weight=/primary|secondary/.test(type)?1.35:type==="steps"?1.45:type==="service"?1.2:1;
+    for(const line of f.loadGeometry()){
+      let prev;
+      for(const pt of line){
+        const pos=[x*extent+Math.round(pt.x*extent/f.extent),y*extent+Math.round(pt.y*extent/f.extent)];
+        if(prev && dist(prev,pos)>0) edges.push([prev,pos,weight,!p.is_bridge && !p.is_tunnel && !p.layer]);
+        prev=pos;
+      }
+    }
+  }
+  return edges;
+}
+function tile(z,x,y) {
+  const k=[z,x,y].join("/");
+  if(!tiles.has(k)){
+    if(tiles.size>=48) tiles.delete(tiles.keys().next().value);
+    tiles.set(k,read(z,x,y).catch(e=>{tiles.delete(k);throw e;}));
+  }
+  return tiles.get(k);
+}
+async function walk(origin,destination) {
+  const z=(await archive.getHeader()).maxZoom,n=extent*2**z;
+  const a=project(origin,n),b=project(destination,n), scale=40075017*Math.cos(origin[0]*Math.PI/180)/n;
+  const d=dist(a,b)*scale;
+  if(!Number.isFinite(d) || d>10000 || d<2) return null;
+  const pad=Math.min(600,180+d*.12)/scale;
+  const jobs=[];
+  for(let x=Math.floor((Math.min(a[0],b[0])-pad)/extent);x<=Math.floor((Math.max(a[0],b[0])+pad)/extent);x++){
+    for(let y=Math.floor((Math.min(a[1],b[1])-pad)/extent);y<=Math.floor((Math.max(a[1],b[1])+pad)/extent);y++){
+      if(jobs.length>=24) return null;
+      jobs.push([x,y]);
+    }
+  }
+  const nodes=new Map();
+  function node(pos){
+    const key=pos[0]+","+pos[1];
+    if(!nodes.has(key)) nodes.set(key,{pos,links:[],cost:Infinity});
+    return nodes.get(key);
+  }
+  // Tiles simplify away junction vertices. Split intersecting ground-level
+  // segments, but never infer an intersection at a bridge or tunnel.
+  const cells=new Map(),start={pos:a,cost:Infinity,links:[]},end={pos:b,cost:Infinity,links:[]};
+  function join(u,v,cost) {
+    if(u===v) return;
+    u.links.push([v,cost]); v.links.push([u,cost]);
+  }
+  const anchors=[start,end].map(v=>({v,choices:[],best:65/scale}));
+  const streets=[];
+  for(let i=0;i<jobs.length;i+=4){
+    for(const edges of await Promise.all(jobs.slice(i,i+4).map(([x,y])=>tile(z,x,y)))){
+      for(const [p,q,w,ground] of edges){
+        const dx=q[0]-p[0],dy=q[1]-p[1],len=dist(p,q);
+        const points=[[0,node(p)],[1,node(q)]];
+        streets.push({points,w});
+        if(ground) {
+          const current={p,dx,dy,points},seen=new Set();
+          for(let x=Math.floor(Math.min(p[0],q[0])/180);x<=Math.floor(Math.max(p[0],q[0])/180);x++){
+            for(let y=Math.floor(Math.min(p[1],q[1])/180);y<=Math.floor(Math.max(p[1],q[1])/180);y++){
+              const key=x*1000000+y;
+              if(!cells.has(key)) cells.set(key,[]);
+              const list=cells.get(key);
+              for(const other of list){
+                if(seen.has(other)) continue;
+                seen.add(other);
+                const det=dx*other.dy-dy*other.dx;
+                if(!det) continue;
+                const x0=other.p[0]-p[0], y0=other.p[1]-p[1];
+                const t=(x0*other.dy-y0*other.dx)/det, u=(x0*dy-y0*dx)/det;
+                if(t<0 || t>1 || u<0 || u>1 || ((t===0||t===1)&&(u===0||u===1))) continue;
+                const v=node([p[0]+dx*t,p[1]+dy*t]);
+                points.push([t,v]);other.points.push([u,v]);
+              }
+              list.push(current);
+            }
+          }
+        }
+        for(const anchor of anchors){
+          const [x,y]=anchor.v.pos;
+          const t=Math.max(0,Math.min(1,((x-p[0])*dx+(y-p[1])*dy)/(len*len)));
+          const pt=[p[0]+dx*t,p[1]+dy*t],off=dist(anchor.v.pos,pt);
+          if(off<=anchor.best+12/scale) {
+            anchor.best=Math.min(anchor.best,off);
+            anchor.choices.push({points,t,pt,off});
+          }
+        }
+      }
+    }
+  }
+  for(const {v,choices,best} of anchors){
+    for(const {points,t,pt,off} of choices){
+      if(off>Math.min(65/scale,best+12/scale)) continue;
+      const snap=node(pt);
+      points.push([t,snap]);
+      join(v,snap,off*3);
+    }
+    if(!v.links.length) return null;
+  }
+  for(const {points,w} of streets){
+    points.sort((a,b)=>a[0]-b[0]);
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1][1],b=points[i][1];
+      join(a,b,dist(a.pos,b.pos)*w);
+    }
+  }
+  const heap=[];
+  function push(v,cost,prev) {
+    if(cost>=v.cost) return;
+    v.prev=prev; v.cost=cost;
+    const score=cost+dist(v.pos,end.pos);
+    let i=heap.length;
+    while(i && heap[(i-1)>>1].score>score) {
+      heap[i]=heap[(i-1)>>1]; i=(i-1)>>1;
+    }
+    heap[i]={v,score,cost};
+  }
+  push(start,0);
+  while(heap.length){
+    const {v,cost}=heap[0],tail=heap.pop();
+    if(heap.length){
+      let i=0;
+      while(2*i+1<heap.length){
+        let j=2*i+1;
+        if(heap[j+1]?.score<heap[j].score) j++;
+        if(heap[j].score>=tail.score) break;
+        heap[i]=heap[j]; i=j;
+      }
+      heap[i]=tail;
+    }
+    if(cost!==v.cost) continue;
+    if(v===end){
+      const path=[];
+      let length=0;
+      for(let cur=end;cur;cur=cur.prev){
+        path.push(unproject(cur.pos,n));
+        if(cur.prev) length+=dist(cur.pos,cur.prev.pos);
+      }
+      const meters=Math.round(length*scale);
+      if(path.length<4) return null;
+      path.pop();path.shift();
+      if(meters>d*4+300) return null;
+      return {meters,path:path.reverse(),offsets:[a,b].map((pt,i)=>Math.round(dist(pt,project(path[i?path.length-1:0],n))*scale))};
+    }
+    for(const [next,len] of v.links) push(next,cost+len,v);
+  }
+  return null;
+}
+self.onmessage=async({data:{id,a,b}})=>{
+  try { self.postMessage({id,result:await walk(a,b)}); }
+  catch { self.postMessage({id,result:null,unavailable:true}); }
+};
