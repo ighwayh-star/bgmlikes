@@ -7,7 +7,7 @@
     <title>巡礼地图 · bgmLikes</title>
 
     <link rel="preload" as="script" href="/atlas-google.js?v=planner-8">
-    <link rel="preload" as="script" href="/atlas-library.js?v=status-2">
+    <link rel="preload" as="script" href="/atlas-library.js?v=notes-1">
     <link rel="preload" as="script" href="/atlas-regions.js?v=batch-1">
     <link rel="preload" as="script" href="/atlas-batch.js?v=batch-2">
     <link rel="preload" as="script" href="/atlas-personal.js?v=bangumi-2">
@@ -35,7 +35,7 @@
         else resolve();
       });
       const initialAtlas = rendererHeadStart.then(() =>
-        startRead("atlas?full=true&compact=true", {cache:"no-cache", priority:"low"}));
+        startRead("atlas?full=true&compact=true&packed=true", {cache:"no-cache", priority:"low"}));
       if (localJapan) {
         for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=2"]) {
           const el=document.createElement("link");
@@ -1711,6 +1711,28 @@
         };
         request(true);
       }
+      const noteRequests = new WeakMap();
+      async function fillNote(p, element) {
+        if (!p.hasMark || p.mark) return;
+        const work = p.w;
+        try {
+          if (!noteRequests.has(work)) {
+            noteRequests.set(work, readInitial(startRead("atlas/notes/" + work.id)).then(notes => {
+              for (const point of work.points) {
+                if (point.hasMark) point.mark = notes[point.id] || "";
+              }
+            }));
+          }
+          await noteRequests.get(work);
+          // Each card or list row owns its node, even if selection changed meanwhile.
+          if (p.mark && (element.classList.contains("detail-note") || p.mark !== p.label))
+            element.textContent = p.mark;
+          else element.remove();
+        } catch {
+          noteRequests.delete(work);
+          element.remove();
+        }
+      }
       function card(p) {
         current = p;
         const box = $("detail");
@@ -1733,7 +1755,7 @@
           "</small><h2>" +
           esc(p.label) +
           "</h2><small>" +
-          esc(p.mark || "") +
+          '<span class="detail-note">' + esc(p.mark || "") + '</span>' +
           ' <a target="_blank" rel="noopener" href="' +
           (safe(p.originURL) ||
             "https://www.anitabi.cn/map?bangumiId=" + p.w.id) +
@@ -1758,6 +1780,7 @@
           btn("visit", state.visits[p.key] ? "查看笔记" : "记一笔") +
           "</div></div>";
         box.firstChild.className = "close";
+        fillNote(p, box.querySelector(".detail-note"));
         if (originalScene?.point !== p) originalScene = null;
         const detailImage = box.querySelector("img");
         if (detailImage) detailImage.onerror = () => {
@@ -2470,6 +2493,18 @@
         );
         download(cv.toDataURL("image/jpeg", 0.92), "巡礼对比.jpg");
       };
+      function unpackWork(work) {
+        const sid = work.id;
+        work.points = work.points.map(row => {
+          const [id,lat,lng,priority,name,cn,photo,ep,s,folder,origin,hasMark,originURL =
+            "https://www.anitabi.cn/map?bangumiId=" + sid + "&pid=" + id] = row;
+          const image = Array.isArray(photo)
+            ? "https://image.anitabi.cn/" + (photo[0] === 0 ? "points/" + sid : "user/0/bangumi/" + sid + "/points") +
+              "/" + id + photo[1] + ".jpg?plan=h160"
+            : photo;
+          return {id,geo:[lat,lng],priority,name,cn,image,ep,s,folder,origin,originURL,hasMark,mark:""};
+        });
+      }
       function addWorks(incoming) {
         for (const w of incoming) {
           if (workIndex.has(w.id)) continue;
@@ -2586,6 +2621,7 @@
         }
         const [data] = await Promise.all([
           readInitial(initialAtlas).then(snapshot=>{
+            if (snapshot.format === 1) snapshot.works.forEach(unpackWork);
             addWorks(snapshot.works);
             indexWorks(snapshot.history,true);
             indexed = true;
@@ -2651,7 +2687,7 @@
           planner.demo(demoId).catch(()=>toast("公交示例暂时不可用"));
       }
     </script>
-    <script src="/atlas-library.js?v=status-2"></script>
+    <script src="/atlas-library.js?v=notes-1"></script>
     <script src="/atlas-regions.js?v=batch-1"></script>
     <script src="/atlas-batch.js?v=batch-2"></script>
     <script src="/atlas-personal.js?v=bangumi-2"></script>

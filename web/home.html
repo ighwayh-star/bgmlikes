@@ -177,7 +177,7 @@
     started=true;
     fetch("/v1/pilgrimage/atlas?overview=true",{priority:"high"})
       .then(r=>r.arrayBuffer()).catch(()=>{});
-    fetch("/v1/pilgrimage/atlas?full=true&compact=true",{priority:"low"})
+    fetch("/v1/pilgrimage/atlas?full=true&compact=true&packed=true",{priority:"low"})
       .then(r=>r.arrayBuffer()).catch(()=>{started=false;});
   }
   window.addEventListener("hashchange",prepareAtlas);

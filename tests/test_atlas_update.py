@@ -70,6 +70,32 @@ def test_revision_and_history(tmp_path):
     assert not client.get("atlas?full=true").json()["history"]
 
 
+def test_packed_atlas_and_work_notes(tmp_path):
+    path = tmp_path / "atlas.db"
+    app = FastAPI()
+    register_map(app, path, lambda req: None, {456})
+    client = TestClient(app, base_url="http://testserver/v1/pilgrimage/")
+    data = snapshot(1, range(3))
+    points = data["bangumis"][0]["points"]
+    points[0].update(mark="地点说明", image="https://image.anitabi.cn/points/123/0_123.jpg?plan=h160",
+                     originURL="https://www.anitabi.cn/map?bangumiId=123&pid=0")
+    points[1].update(image="https://image.anitabi.cn/user/0/bangumi/123/points/1-44.jpg?plan=h160")
+    points[2].update(image="https://example.org/a.png", originURL="https://example.org")
+    apply_update(path, data)
+    route = "atlas?full=true&compact=true"
+    original = client.get(route)
+    packed = client.get(route + "&packed=true")
+    assert original.json()["works"][0]["points"][0]["mark"] == "地点说明"
+    assert packed.headers["etag"] != original.headers["etag"]
+    assert packed.json()["format"] == 1
+    rows = packed.json()["works"][0]["points"]
+    assert rows[0][6] == [0, "_123"] and rows[0][11:] == [True]
+    assert rows[1][6] == [1, "-44"]
+    assert rows[2][6] == points[2]["image"] and rows[2][12] == points[2]["originURL"]
+    assert client.get("atlas/notes/123").json() == {"0": "地点说明"}
+    assert client.get("atlas/notes/456").status_code == 404
+
+
 def test_same_index_skips_chunks():
     def fetch(req):
         assert req.url.path == "/d/g.json"

@@ -944,6 +944,11 @@ function renderScenes() {
           p,
           grouping === "place" ? p.mark : place(p),
         );
+        if (grouping === "place" && p.hasMark && !p.mark) {
+          const note = document.createElement("small");
+          row.lastElementChild.append(note);
+          fillNote(p, note);
+        }
         row.onclick = () => selectFromList(p, items);
         fragment.append(pointEntry(row, p));
       }

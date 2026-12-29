@@ -147,6 +147,28 @@ def overview_points(works):
     return [row for _, row in cells.values()]
 
 
+def pack_work(work):
+    """Wire format v1. History keeps its original point objects and notes."""
+    sid = work["id"]
+    rows = []
+    for p in work["points"]:
+        pid = p["id"]
+        image = p.get("image")
+        if image:
+            for kind, prefix in enumerate((f"https://image.anitabi.cn/points/{sid}/{pid}",
+                                           f"https://image.anitabi.cn/user/0/bangumi/{sid}/points/{pid}")):
+                if image.startswith(prefix) and image.endswith(".jpg?plan=h160"):
+                    image = [kind, image[len(prefix):-len(".jpg?plan=h160")]]
+                    break
+        row = [pid, *p["geo"], p.get("priority"), p.get("name"), p.get("cn"), image,
+               p.get("ep"), p.get("s"), p.get("folder"), p.get("origin"), bool(p.get("mark"))]
+        origin = p.get("originURL")
+        if origin != f"https://www.anitabi.cn/map?bangumiId={sid}&pid={pid}":
+            row.append(origin)
+        rows.append(row)
+    return {**work, "points": rows}
+
+
 def register_map(app, path, session, blocked):
     cache = Landmarks(path)
     private = path.with_suffix(".personal.db")
@@ -240,14 +262,25 @@ def register_map(app, path, session, blocked):
     atlas_lock = threading.Lock()
     atlas_cache = {}
 
+    @app.get("/v1/pilgrimage/atlas/notes/{sid}")
+    def atlas_notes(sid: int):
+        if not 0 < sid < 2**31 or sid in blocked:
+            raise HTTPException(404)
+        work = cache.local([sid]).get(sid)
+        if not work:
+            raise HTTPException(404)
+        return {p["id"]: p["mark"] for p in work["points"] if p.get("mark")}
+
     @app.get("/v1/pilgrimage/atlas")
-    def atlas(request: Request, full: bool = False, compact: bool = False, overview: bool = False):
+    def atlas(request: Request, full: bool = False, compact: bool = False, overview: bool = False,
+              packed: bool = False):
         # One compressed public dataset per database revision, no user preferences.
+        packed = packed and full and compact and not overview
         if overview:
             full, compact = False, True
         accepted = {item.strip().lower() for item in request.headers.get("accept-encoding", "").split(",")}
         encoding = "br" if compact and "br" in accepted else "gzip"
-        variant = (full, compact, encoding, overview)
+        variant = (full, compact, encoding, overview, packed)
         with atlas_lock:
             stamp = path.stat().st_mtime_ns
             if stamp not in atlas_cache:
@@ -264,13 +297,16 @@ def register_map(app, path, session, blocked):
                         "SELECT id,payload FROM atlas_history") if sid not in blocked]
                     version = db.execute("SELECT max(version) FROM snapshot").fetchone()[0]
                 if compact and not overview:
-                    for work in data + history:
+                    for work in history if packed else data + history:
                         for point in work["points"]:
                             for field in ("originLink", "uid", "density", "isFolder", "fid", "mid"):
                                 point.pop(field, None)
                 payload = {"works": data, "history": history, "modified": version} if full else data
                 if overview:
                     payload = overview_points(data)
+                elif packed:
+                    payload["works"] = [pack_work(w) for w in data]
+                    payload["format"] = 1
                 encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
                 body = (brotli.compress(encoded, quality=5) if encoding == "br"
                         else gzip.compress(encoded, compresslevel=5, mtime=0))
