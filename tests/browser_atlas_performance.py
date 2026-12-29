@@ -23,4 +23,13 @@ with sync_playwright() as pw:
         print("refined",round(time.monotonic()-start,2),"paths",paths,"cached",cached,flush=True)
         assert paths>0 and cached>0
     assert not errors,errors
+    # Same page, identical itinerary. A fresh planner invocation must be
+    # able to reuse the graph but must not mutate the stored route.
+    page.click("[data-dismiss]")
+    start=time.monotonic()
+    page.evaluate("planner.demo('flight')")
+    page.wait_for_selector("#rpResults")
+    print("same page",round(time.monotonic()-start,2),flush=True)
+    assert page.evaluate("JSON.stringify(map.itinerary.legs.map(l=>[l.a.id,l.route]))") == plan
+    assert not errors, errors
     browser.close()

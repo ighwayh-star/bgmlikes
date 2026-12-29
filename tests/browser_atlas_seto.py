@@ -2,6 +2,7 @@ from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
     b=pw.chromium.launch(channel="chrome",args=["--enable-unsafe-swiftshader"])
     page=b.new_page(viewport={"width":1400,"height":960})
+    page.clock.set_fixed_time("2026-12-28T00:00:00Z")
     page.on("pageerror",lambda err:print(err))
     page.goto("http://127.0.0.1:8793/atlas/japan",wait_until="domcontentloaded")
     page.wait_for_function("ready")

@@ -477,7 +477,7 @@ const planner = (() => {
     if (!pts.every(Boolean)) return toast("当前快照缺少示例地标");
     switchMode("route");
     const source=trip(), signature=source.ids.join(",");
-    const catalog=await requestJSON("bus");
+    const catalog=await hybridBus.catalog();
     const cfg={from:pts[0].key,to:"",date:"2026-12-28",begin,finish:1200,
       preset:"time",radius:35,stay:5,limit:25,vehicle:"WALKING",online:false,
       transit:id!=="walk",commercial:false,regions:catalog.regions.filter(r=>r.id===region),server:catalog.server,
@@ -712,7 +712,7 @@ const planner = (() => {
     box.showModal();
     box.scrollTop=0;
     const services=Promise.all([requestJSON("transit",{signal}).catch(()=>({available:false})),
-      requestJSON("bus",{signal}).catch(()=>({regions:[],server:false}))]).then(([r,data])=>{
+      hybridBus.catalog().catch(()=>({regions:[],server:false}))]).then(([r,data])=>{
       if (signal.aborted || !box.open || !box.contains(form)) return;
       commercial=r.available && !!viewer.uid;
       catalog=data;
