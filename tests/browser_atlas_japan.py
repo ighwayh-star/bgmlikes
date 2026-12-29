@@ -15,6 +15,14 @@ with sync_playwright() as pw:
         content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"/>'))
     page.goto("http://127.0.0.1:8793/atlas/japan", wait_until="domcontentloaded")
     page.wait_for_function("ready && map.hits.length && regionIndex.length>1900")
+    cold = sum(r.path.endswith("/japan.pmtiles") for r in requests)
+    assert cold > 1
+    page.wait_for_function("async () => (await (await caches.open('atlas-overview-v1')).keys()).length > 0")
+    start = len(requests)
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function("ready && map.hits.length && regionIndex.length>1900")
+    warm = sum(r.path.endswith("/japan.pmtiles") for r in requests[start:])
+    assert 0 < warm < cold, (cold, warm)
     page.click("#displayToggle")
     for style, visibility, level in [("minimal","none",15),("detailed","visible",13),("adaptive","visible",15)]:
         page.click(f'[data-style="{style}"]')

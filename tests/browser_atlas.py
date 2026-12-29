@@ -144,6 +144,9 @@ def check(browser):
                 button.hover()
                 assert button.get_attribute('aria-pressed') == str(not active).lower()
                 button.click()
+                if action == 'route':
+                    t.set_checked('#tripPicker [data-index="0"]', active)
+                    click('#tripPicker .trip-save')
                 assert t.evaluate('([m,k]) => ids(m).includes(k)', [action,point_id]) == active
                 assert t.evaluate('!current && !map.isMoving()')
                 assert t.evaluate('[map.getCenter(),map.getZoom()]') == overview

@@ -169,6 +169,17 @@
 </div>
 <script>
 (function () {
+  // Both maps use the same public snapshot. Let the browser revalidate
+  // it on entry. Don't fetch a map SDK or any account data here.
+  let started=false;
+  function prepareAtlas(){
+    if(started || location.hash!=="#pilgrimage" || navigator.connection?.saveData)return;
+    started=true;
+    fetch("/v1/pilgrimage/atlas?full=true&compact=true",{priority:"low"})
+      .then(r=>r.arrayBuffer()).catch(()=>{started=false;});
+  }
+  window.addEventListener("hashchange",prepareAtlas);
+  prepareAtlas();
   const el = document.getElementById('petals');
   if (!el) return;
   for (let i = 0; i < 20; i++) {

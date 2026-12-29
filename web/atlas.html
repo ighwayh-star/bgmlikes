@@ -7,7 +7,6 @@
     <title>巡礼地图 · bgmLikes</title>
 
     <link rel="preload" as="script" href="/atlas-google.js?v=planner-8">
-    <link rel="stylesheet" href="/atlas-planner.css?v=10">
     <link rel="preload" as="script" href="/atlas-library.js?v=status-2">
     <link rel="preload" as="script" href="/atlas-regions.js?v=batch-1">
     <link rel="preload" as="script" href="/atlas-batch.js?v=batch-2">
@@ -27,12 +26,40 @@
       }}) : startRead("map-config", {cache:"no-store"});
       const initialOwner = startRead("me", {cache:"no-store"});
       const initialAtlas = startRead("atlas?full=true&compact=true", {cache:"no-cache"});
+      if (localJapan) {
+        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=2"]) {
+          const el=document.createElement("link");
+          el.rel=name.startsWith("atlas-japan")?"modulepreload":"preload";
+          el.as=name.endsWith(".css")?"style":"script";
+          el.href="/atlas-japan/"+name;
+          document.head.append(el);
+        }
+      } else {
+        const link=document.createElement("link");
+        link.rel="preconnect";
+        link.href="https://maps.googleapis.com";
+        document.head.append(link);
+      }
+      const initialCells=localJapan && fetch("/atlas-japan/coverage.json").then(r=>r.json()).then(data=>({data}),error=>({error}));
+      // PMTiles starts with a 16 KiB header and root directory read.
+      const initialHeader=localJapan && fetch("/atlas-japan/japan.pmtiles",{
+        headers:{Range:"bytes=0-16383"},cache:"no-cache"
+      }).then(async r=>{
+        const etag=r.headers.get("etag");
+        if(r.status!==206 || !etag || etag.startsWith("W/") ||
+            !r.headers.get("content-range")?.startsWith("bytes 0-16383/")){
+          await r.body?.cancel();
+          return null;
+        }
+        return {data:await r.arrayBuffer(),etag};
+      }).catch(()=>null);
       async function readInitial(pending) {
         const {data,error} = await pending;
         if (error) throw error;
         return data;
       }
     </script>
+    <link rel="stylesheet" href="/atlas-planner.css?v=10">
     <style>
       * {
         box-sizing: border-box;
@@ -1440,6 +1467,10 @@
     <dialog id="plannerDialog" aria-label="智能规划行程"></dialog>
     <script src="/atlas-google.js?v=planner-8"></script>
     <script>
+      const initialSDK = (localJapan
+        ? import("/atlas-japan/atlas-japan.js?v=2").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
+        : readInitial(initialConfig).then(config=>config.key?loadGoogleMaps(config.key):null)
+      ).then(data=>({data}),error=>({error}));
       const $ = (id) => document.getElementById(id),
         esc = (s) =>
           String(s ?? "").replace(
@@ -2499,9 +2530,7 @@
       async function start() {
         const config = await readInitial(initialConfig);
         if (!localJapan && !config.key) return setupMap("服务端尚未配置 Google 地图。");
-        const api = await (localJapan
-          ? import("/atlas-japan/atlas-japan.js").then(module=>module.loadJapan())
-          : loadGoogleMaps(config.key)).catch(error => {
+        const api = await readInitial(initialSDK).catch(error => {
           setupMap(error.message);
           return null;
         });
@@ -2509,7 +2538,11 @@
         const owner = await readInitial(initialOwner);
         initDisplay(config, api, owner);
         const [data] = await Promise.all([
-          readInitial(initialAtlas),
+          readInitial(initialAtlas).then(snapshot=>{
+            addWorks(snapshot.works);
+            indexWorks(snapshot.history,true);
+            return snapshot;
+          }),
           new Promise(resolve => {
             const timer = setTimeout(() => {
               if ($("mapSetup").hidden) setupMap(localJapan ? "请检查本地日本地图文件与 WebGL 支持。" : "地图未能完成加载，请检查网络和密钥配置后重试。");
@@ -2523,8 +2556,6 @@
           }),
         ]);
         if (!$("mapSetup").hidden) return;
-        addWorks(data.works);
-        indexWorks(data.history, true);
         $("atlasVersion").textContent = data.modified
           ? "巡礼数据更新于 " + new Date(data.modified).toLocaleString("zh-CN")
           : "暂无巡礼快照";
