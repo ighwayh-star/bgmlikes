@@ -201,6 +201,26 @@ def test_batch_preferences(client):
     assert client.put("preferences/batch", json=body).status_code == 400
     assert client.get("me").json()["prefs"] == changes
 
+def test_atlas_static_compression(client, tmp_path, monkeypatch):
+    monkeypatch.setattr("src.pilgrimage.WEB", tmp_path)
+    path = tmp_path / "atlas.html"
+    path.write_bytes(b"atlas" * 1000)
+    url = "http://testserver/atlas"
+    for encoding in ("br", "gzip"):
+        headers = {"Accept-Encoding": encoding}
+        response = client.get(url, headers=headers)
+        assert response.content == path.read_bytes()
+        assert response.headers["content-encoding"] == encoding
+        assert int(response.headers["content-length"]) < path.stat().st_size
+        assert response.headers["vary"] == "Accept-Encoding"
+        headers["If-None-Match"] = response.headers["etag"]
+        assert client.get(url, headers=headers).status_code == 304
+        path.write_bytes(path.read_bytes() + b"!")
+        assert client.get(url, headers=headers).content == path.read_bytes()
+    raw = client.get(url, headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in raw.headers and raw.content == path.read_bytes()
+
+
 def test_japan_assets_and_range(client, tmp_path, monkeypatch):
     assert client.get("http://testserver/atlas/japan").status_code == 200
     assert client.get("http://testserver/atlas-japan/atlas-japan.js").status_code == 200

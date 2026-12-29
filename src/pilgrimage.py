@@ -9,6 +9,7 @@ import sqlite3
 import threading
 import time
 from contextlib import closing, nullcontext
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -169,6 +170,33 @@ def pack_work(work):
     return {**work, "points": rows}
 
 
+@lru_cache(maxsize=32)
+def _encoded_asset(path, revision, encoding):
+    raw = path.read_bytes()
+    body = (brotli.compress(raw, quality=6) if encoding == "br"
+            else gzip.compress(raw, compresslevel=6, mtime=0))
+    return body, '"' + hashlib.sha256(body).hexdigest() + '"'
+
+
+def atlas_asset(request, path):
+    """Only for allowlisted static text files. PMTiles requires original byte offsets."""
+    accepted = {v.strip().lower() for v in request.headers.get("accept-encoding", "").split(",")}
+    encoding = next((e for e in ("br", "gzip") if e in accepted), None)
+    if not encoding or "range" in request.headers:
+        return FileResponse(path, headers={"Vary": "Accept-Encoding"})
+    stat = path.stat()
+    body, etag = _encoded_asset(path, (stat.st_mtime_ns, stat.st_size, stat.st_ino), encoding)
+    headers = {"Vary": "Accept-Encoding", "ETag": etag, "Cache-Control": "public, no-cache"}
+    if path.name in {"maplibre-gl.css", "maplibre-gl.js", "pmtiles.js"}:
+        headers["Cache-Control"] = "public, max-age=86400"
+    if any(v.strip().removeprefix("W/") in ("*", etag)
+           for v in request.headers.get("if-none-match", "").split(",")):
+        return Response(status_code=304, headers=headers)
+    headers["Content-Encoding"] = encoding
+    types = {".js":"text/javascript", ".css":"text/css", ".html":"text/html", ".json":"application/json"}
+    return Response(body, media_type=types[path.suffix], headers=headers)
+
+
 def register_map(app, path, session, blocked):
     cache = Landmarks(path)
     private = path.with_suffix(".personal.db")
@@ -186,12 +214,12 @@ def register_map(app, path, session, blocked):
     register_hybrid(app)
 
     @app.get("/atlas-planner.js")
-    def planner():
-        return FileResponse(WEB / "atlas-planner.js", media_type="text/javascript")
+    def planner(request: Request):
+        return atlas_asset(request, WEB / "atlas-planner.js")
 
     @app.get("/atlas-planner.css")
-    def planner_style():
-        return FileResponse(WEB / "atlas-planner.css", media_type="text/css")
+    def planner_style(request: Request):
+        return atlas_asset(request, WEB / "atlas-planner.css")
 
     public = BangumiAPI("")  # Never expose private collections via the site token.
 
@@ -201,37 +229,39 @@ def register_map(app, path, session, blocked):
 
     @app.get("/atlas/japan")
     @app.get("/atlas")
-    def atlas_page():
-        return FileResponse(WEB / "atlas.html")
+    def atlas_page(request: Request):
+        return atlas_asset(request, WEB / "atlas.html")
 
     @app.get("/atlas-japan/{name}")
-    def japan_asset(name: str):
+    def japan_asset(name: str, request: Request):
         if name in {"atlas-japan.js", "style.js", "atlas-walk.js", "vector-reader.js"}:
-            return FileResponse(WEB / "tokyo" / name, media_type="text/javascript")
+            return atlas_asset(request, WEB / "tokyo" / name)
         directory = WEB.parent / "data" / "tokyo" / "japan"
         if name not in {"japan.pmtiles", "coverage.json", "pmtiles.js", "maplibre-gl.js", "maplibre-gl.css"} or not (directory / name).is_file():
             raise HTTPException(404, "全国地图资源尚未生成")
-        return FileResponse(directory / name)
+        if name == "japan.pmtiles":
+            return FileResponse(directory / name)
+        return atlas_asset(request, directory / name)
 
     @app.get("/atlas-library.js")
-    def atlas_library():
-        return FileResponse(WEB / "atlas-library.js", media_type="text/javascript")
+    def atlas_library(request: Request):
+        return atlas_asset(request, WEB / "atlas-library.js")
 
     @app.get("/atlas-personal.js")
-    def atlas_personal():
-        return FileResponse(WEB / "atlas-personal.js", media_type="text/javascript")
+    def atlas_personal(request: Request):
+        return atlas_asset(request, WEB / "atlas-personal.js")
 
     @app.get("/atlas-google.js")
-    def atlas_google():
-        return FileResponse(WEB / "atlas-google.js", media_type="text/javascript")
+    def atlas_google(request: Request):
+        return atlas_asset(request, WEB / "atlas-google.js")
 
     @app.get("/atlas-regions.js")
-    def atlas_regions():
-        return FileResponse(WEB / "atlas-regions.js", media_type="text/javascript")
+    def atlas_regions(request: Request):
+        return atlas_asset(request, WEB / "atlas-regions.js")
 
     @app.get("/atlas-batch.js")
-    def atlas_batch():
-        return FileResponse(WEB / "atlas-batch.js", media_type="text/javascript")
+    def atlas_batch(request: Request):
+        return atlas_asset(request, WEB / "atlas-batch.js")
 
     @app.get("/atlas-regions/{code}.json")
     def region_shape(code: str):

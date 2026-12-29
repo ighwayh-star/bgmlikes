@@ -22,14 +22,20 @@ async function openArchive(url,header) {
   const read=source.getBytes.bind(source);
   let cache;
   try{cache=self.caches?.open("atlas-overview-v1").catch(()=>null);}catch{}
-  let budget=20;
+  let budget=20, prefix;
   source.getBytes=async(offset,length,signal,etag)=>{
     if(!offset && header){
       const pending=header;
       header=null;
       const first=await pending;
-      if(first?.data.byteLength===length)return first;
+      if(first?.data.byteLength===length){
+        prefix=first;
+        return first;
+      }
     }
+    // The opening read already contains the metadata in most Japan archives.
+    if(offset && prefix && etag===prefix.etag && offset+length<=prefix.data.byteLength)
+      return {data:prefix.data.slice(offset,offset+length),etag};
     if(!offset || !etag || length>524288 || budget--<=0)return read(offset,length,signal,etag);
     const store=await cache;
     if(!store)return read(offset,length,signal,etag);
@@ -52,7 +58,33 @@ async function openArchive(url,header) {
   };
   const file=new pmtiles.PMTiles(source);
   await file.getHeader();
+  warmViewport(file);
   return file;
+}
+
+function openingView(){
+  return innerWidth<=770 ? {center:[139.65,37.6],zoom:6.25} : {center:[138.75,36.65],zoom:7.35};
+}
+
+// Fetch only the center tile while MapLibre is downloading. Hand its
+// buffer off once because the worker can transfer its ownership.
+function warmViewport(file){
+  if(navigator.connection?.saveData)return;
+  const {center,zoom}=openingView();
+  const z=Math.floor(zoom), count=2**z, pos=mercator(center);
+  const x=Math.floor(pos.x*count), y=Math.floor(pos.y*count);
+  const read=file.getZxy.bind(file);
+  const pending=read(z,x,y).catch(()=>null);
+  const expire=setTimeout(()=>{ file.getZxy=read; },30000);
+  file.getZxy=async(level,i,j,signal)=>{
+    if(level===z && i===x && j===y){
+      clearTimeout(expire);
+      file.getZxy=read;
+      const tile=await pending;
+      if(tile!==null)return tile;
+    }
+    return read(level,i,j,signal);
+  };
 }
 
 export async function loadJapan(coverage,header) {
@@ -76,11 +108,9 @@ class JapanMap extends AtlasMap {
       this.host = document.createElement("div");
       this.host.className = "atlas-local";
       this.container.append(this.host);
-      const mobile = innerWidth <= 770;
       this.native = new maplibregl.Map({
         container:this.host, style,
-        center:mobile ? [139.65,37.6] : [138.75,36.65],
-        zoom:mobile ? 6.25 : 7.35,
+        ...openingView(),
         maxBounds:[[115,15],[162,52]], minZoom:3, maxZoom:22,
         dragRotate:false, pitchWithRotate:false, maxPitch:0, touchPitch:false,
         renderWorldCopies:false, attributionControl:false,

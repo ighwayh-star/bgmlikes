@@ -37,7 +37,7 @@
       const initialAtlas = rendererHeadStart.then(() =>
         startRead("atlas?full=true&compact=true&packed=true", {cache:"no-cache", priority:"low"}));
       if (localJapan) {
-        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=2"]) {
+        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=3"]) {
           const el=document.createElement("link");
           el.rel=name.startsWith("atlas-japan")?"modulepreload":"preload";
           el.as=name.endsWith(".css")?"style":"script";
@@ -1482,7 +1482,7 @@
     <script src="/atlas-google.js?v=planner-8"></script>
     <script>
       const initialSDK = (localJapan
-        ? import("/atlas-japan/atlas-japan.js?v=2").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
+        ? import("/atlas-japan/atlas-japan.js?v=3").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
         : readInitial(initialConfig).then(config=>config.key?loadGoogleMaps(config.key):null)
       ).then(data=>({data}),error=>({error}));
       const $ = (id) => document.getElementById(id),
