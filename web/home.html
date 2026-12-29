@@ -66,6 +66,34 @@
   .entry .emoji { font-size: 44px; margin-bottom: 14px; }
   .entry h2 { font-size: 22px; color: #e85f8d; margin-bottom: 8px; }
   .entry p { color: var(--sub); font-size: 14px; line-height: 1.6; }
+  #pilgrimage { display:none; max-width:820px; }
+  #pilgrimage:target { display:block; }
+  #pilgrimage:target + .wrap { display:none; }
+  .back { display:block; width:fit-content; color:#80566c; font-size:14px; text-decoration:none; padding:8px 0; margin-bottom:22px; }
+  .back:hover { color:#b83266; }
+  .maps { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .maps .entry { --ink:#b53265; --wash:#fff0f5; padding:0; overflow:hidden; text-align:left; background:white; display:flex; flex-direction:column; }
+  .maps .global { --ink:#335dab; --wash:#edf4ff; }
+  .maps svg { display:block; width:100%; }
+  .maps h2 { margin:21px 24px 10px; color:var(--text); }
+  .maps .network { margin:0 24px 12px; background:var(--wash); color:var(--ink); font-size:13px; font-weight:bold; padding:6px 10px; border-radius:8px; align-self:flex-start; }
+  .maps p { margin:0 24px 21px; color:#665e6b; line-height:1.75; }
+  .maps strong { margin:auto 24px 0; padding:17px 0 20px; color:var(--ink); border-top:1px solid #efeaf0; font-size:15px; }
+  .maps strong span { float:right; font-size:20px; line-height:1; }
+  #pilgrimage .tagline,.shared { color:#795f70; margin:10px 0 26px; line-height:1.75; }
+  .shared { margin:22px auto 0; font-size:13px; }
+  #pilgrimage a:focus-visible { outline:3px solid #b53265; outline-offset:3px; }
+  @media(max-width:660px) {
+    #pilgrimage { padding:12px 16px 28px; }
+    .back { margin-bottom:6px; }
+    .maps { grid-template-columns:1fr; gap:14px; }
+    .maps svg { height:clamp(72px,22vw,100px); }
+    .maps .global svg { background:#e9f3ff; }
+    .maps h2 { margin:13px 18px 7px; font-size:19px; }
+    .maps .network,.maps p { margin:0 18px 9px; }
+    .maps strong { padding:11px 0; margin:0 18px; }
+    #pilgrimage .tagline,.shared { margin:8px 0 14px; }
+  }
   @media (max-width: 560px) {
     .grid { grid-template-columns: 1fr; }
     h1 { font-size: 27px; }
@@ -74,6 +102,45 @@
 </head>
 <body>
 <div class="petals" id="petals" aria-hidden="true"></div>
+<main id="pilgrimage" class="wrap" aria-labelledby="map-title" tabindex="-1">
+  <a class="back" href="/">← 返回首页</a>
+  <h1 id="map-title">圣地巡礼</h1>
+  <p class="tagline">选择一张地图，出发寻找作品里的风景。</p>
+  <div class="maps">
+    <a class="entry" href="/atlas/japan">
+      <svg viewBox="0 0 380 116" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <rect width="380" height="116" fill="#ffedf0"/>
+        <circle cx="246" cy="53" r="31" fill="#ff9c94"/>
+        <path fill="#9da3d6" d="M35 105Q136 75 172 24H201Q234 71 343 105Z"/>
+        <path fill="white" d="M145 52Q161 39 172 24H201Q212 40 227 51L207 47 199 56 184 45 169 55 166 48Z"/>
+        <path fill="#8ebcb7" d="M0 65Q49 62 112 93T256 89T380 60V116H0Z"/>
+        <path fill="#fff" opacity=".84" d="M0 94Q73 84 153 98T380 85V116H0Z"/>
+        <path fill="#d83c70" d="M96 89Q76 67 76 55A20 20 0 0 1 116 55Q116 67 96 89Z"/>
+        <circle cx="96" cy="55" r="8" fill="#fff"/>
+      </svg>
+      <h2>日本自建地图</h2>
+      <span class="network">国内通常可直连，无需代理</span>
+      <p>覆盖日本全国，适合步行和公共交通巡礼。步行路线按本站街道路网估算。</p>
+      <strong>进入自建地图 <span aria-hidden="true">→</span></strong>
+    </a>
+    <a class="entry global" href="/atlas">
+      <svg viewBox="0 0 380 116" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <rect width="380" height="116" fill="#e9f3ff"/>
+        <circle cx="204" cy="106" r="88" fill="#a2cef9"/>
+        <path d="M116 106H292M128 62Q204 87 280 62M204 18V116M204 18Q142 56 160 116M204 18Q266 56 248 116" fill="none" stroke="#fff" stroke-width="2" opacity=".8"/>
+        <path d="M53 86Q132 8 193 59T309 61" stroke="#4775ce" stroke-width="3" stroke-dasharray="4 7" stroke-linecap="round" fill="none"/>
+        <circle cx="53" cy="86" r="7" fill="#4775ce" stroke="#fff" stroke-width="3"/>
+        <path fill="#3866be" d="M309 85Q289 63 289 51A20 20 0 0 1 329 51Q329 63 309 85Z"/>
+        <circle cx="309" cy="51" r="8" fill="#fff"/>
+      </svg>
+      <h2>Google 地图</h2>
+      <span class="network">中国大陆访问通常需要代理</span>
+      <p>覆盖全球，适合查看海外取景地和周边商家。支持 Google 道路查询、全程骑行和自驾。</p>
+      <strong>进入 Google 地图 <span aria-hidden="true">→</span></strong>
+    </a>
+  </div>
+  <p class="shared">两版共用账号、收藏和行程，均支持智能规划。<br>外部导航使用 Google 地图，可能需要代理。</p>
+</main>
 <div class="wrap">
   <h1>🌸 bgmLikes</h1>
   <div class="tagline">你的 Bangumi 动画助手</div>
@@ -93,7 +160,7 @@
       <h2>快速打分</h2>
       <p>登录后搜索 BGM 动画，10 星评分 + 标记看过，一气呵成</p>
     </a>
-    <a class="entry" href="/atlas">
+    <a class="entry" href="#pilgrimage">
       <div class="emoji">🗺️</div>
       <h2>圣地巡礼</h2>
       <p>从 Bangumi 收藏出发，寻找作品里的真实风景</p>
