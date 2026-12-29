@@ -50,6 +50,7 @@ def check(browser):
         t.route("https://image.anitabi.cn/**",scene_image)
     t.goto("http://127.0.0.1:8793/atlas",wait_until="domcontentloaded")
     t.wait_for_function("ready")
+    assert t.locator("#skinSettings").is_hidden()
     assert t.locator("#keyForm, #browserKey").count() == 0
     if "--stub" in sys.argv:
         assert t.locator("#atlasVersion").text_content()

@@ -37,7 +37,7 @@
       const initialAtlas = rendererHeadStart.then(() =>
         startRead("atlas?full=true&compact=true&packed=true", {cache:"no-cache", priority:"low"}));
       if (localJapan) {
-        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=3"]) {
+        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=4"]) {
           const el=document.createElement("link");
           el.rel=name.startsWith("atlas-japan")?"modulepreload":"preload";
           el.as=name.endsWith(".css")?"style":"script";
@@ -1073,6 +1073,19 @@
       #displayPanel .presets button { flex: 1; background: transparent; }
       #displayPanel .presets [aria-pressed=true] { color: var(--rose); font-weight: 700; background: white; box-shadow: 0 1px 4px #20355215; }
       #displayPanel button:disabled { color: #98a2b0; cursor: not-allowed; }
+      #skinChoices {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+      #skinChoices button {padding:3px 3px 6px;border:2px solid transparent;background:#f3f5f9;border-radius:12px;font-weight:600}
+      #skinChoices button[aria-pressed=true] {border-color:var(--rose);color:#be2154;background:#fff5f8}
+      #skinChoices button::before {content:"";display:block;height:44px;border-radius:7px;margin-bottom:5px;
+        background:linear-gradient(156deg,transparent 48%,var(--rail) 49% 53%,transparent 54%),
+          linear-gradient(55deg,transparent 40%,white 41% 47%,transparent 48%),
+          radial-gradient(ellipse at 105% 120%,var(--sea) 51%,white 52% 54%,transparent 55%),
+          radial-gradient(ellipse at 8% -10%,var(--park) 34%,transparent 35%),var(--land)}
+      [data-skin="original"] {--rail:#91abc6;--sea:#9ddcf0;--park:#bdeed0;--land:#e8e5e1}
+      [data-skin="summer"] {--rail:#ec6392;--sea:#59cde7;--park:#81d6b4;--land:#ffdfc9}
+      #skinOptions {font-size:13px}
+      #skinSeason {width:auto;padding:4px 8px;color:inherit;background:#f4f5f8;border:0;border-radius:7px}
+      #skinOptions {margin-top:6px}
       #displayPanel .layers { padding-top: 6px; border-block: 1px solid #e9edf2; padding-bottom: 8px; }
       #resetDisplay { color: var(--rose); width: 100%; margin-top: 8px; }
       .atlas-overlay.no-avatars .portrait img, .atlas-overlay.no-avatars .portrait::before,
@@ -1427,6 +1440,22 @@
         </button>
         <section id="displayPanel" hidden aria-label="地图显示设置">
           <div class="line"><strong>地图显示设置</strong><button id="displayClose" aria-label="关闭设置">关闭</button></div>
+          <section id="skinSettings" hidden>
+            <h3>地图皮肤</h3>
+            <div id="skinChoices" role="group" aria-label="地图皮肤">
+              <button data-skin="original">原版</button>
+              <button data-skin="summer">晴空电车</button>
+            </div>
+            <div id="skinOptions" hidden>
+              <label class="line">公园季节<select id="skinSeason">
+                <option value="auto">跟随月份</option><option value="spring">春 · 樱花</option>
+                <option value="summer">夏 · 青叶</option><option value="autumn">秋 · 红枫</option>
+                <option value="winter">冬 · 初雪</option>
+              </select></label>
+              <label class="line">电车、海面与选点动效<input type="checkbox" name="effects"></label>
+              <p id="skinHint" role="status"></p>
+            </div>
+          </section>
           <h3>底图标识密度</h3>
           <div class="presets" role="group" aria-label="底图标识密度">
             <button data-style="minimal">极简</button>
@@ -1482,7 +1511,7 @@
     <script src="/atlas-google.js?v=planner-8"></script>
     <script>
       const initialSDK = (localJapan
-        ? import("/atlas-japan/atlas-japan.js?v=3").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
+        ? import("/atlas-japan/atlas-japan.js?v=4").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
         : readInitial(initialConfig).then(config=>config.key?loadGoogleMaps(config.key):null)
       ).then(data=>({data}),error=>({error}));
       const $ = (id) => document.getElementById(id),
@@ -1549,11 +1578,15 @@
         $("statusLegend").innerHTML = journalSymbols.map(({bit,label})=>
           '<span><img width="18" height="18" alt="" src="'+journalSprite(bit).url+'">'+label+'</span>'
         ).join("");
-        const defaults = { style: defaultStyle };
+        const defaults = { style: defaultStyle, skin:"original", season:"auto" };
+        $("skinSettings").hidden = !localJapan;
+        const skins = [...panel.querySelectorAll("[data-skin]")];
         for (const box of checks) defaults[box.name] = true;
         let prefs = {...defaults};
         try {
           const saved = read(storageKey, {});
+          if (saved.skin === "summer") prefs.skin = "summer";
+          if ([...$("skinSeason").options].some(o => o.value === saved.season)) prefs.season = saved.season;
           if (saved.style === "detailed" || (Object.hasOwn(ids, saved.style) && ids[saved.style]))
             prefs.style = saved.style;
           for (const box of checks)
@@ -1568,6 +1601,20 @@
             toast("底图切换失败，已保留原地图");
           }
           map.layers = prefs;
+          if (localJapan) {
+            const summer = prefs.skin === "summer";
+            $("skinOptions").hidden = !summer;
+            $("skinSeason").value = prefs.season;
+            for (const button of skins) button.setAttribute("aria-pressed", String(button.dataset.skin === prefs.skin));
+            $("skinHint").textContent = prefs.effects && matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "已跟随系统设置减少动态效果。" : "电车与帆船为装饰，不表示实时位置。";
+            map.setSkin(prefs.skin,prefs.season,prefs.effects).catch(error => {
+              console.error(error);
+              prefs.skin = "original";
+              apply();
+              toast("皮肤加载失败，已恢复原版");
+            });
+          }
           map.root.classList.toggle("no-avatars", !prefs.avatars);
           map.root.classList.toggle("no-titles", !prefs.titles);
           for (const box of checks) box.checked = prefs[box.name];
@@ -1610,6 +1657,14 @@
         });
         for (const box of checks) box.onchange = () => {
           prefs[box.name] = box.checked;
+          apply();
+        };
+        for (const button of skins) button.onclick = () => {
+          prefs.skin = button.dataset.skin;
+          apply();
+        };
+        $("skinSeason").onchange = e => {
+          prefs.season = e.target.value;
           apply();
         };
         for (const button of styles) button.onclick = () => {

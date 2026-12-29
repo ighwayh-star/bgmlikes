@@ -234,7 +234,7 @@ def register_map(app, path, session, blocked):
 
     @app.get("/atlas-japan/{name}")
     def japan_asset(name: str, request: Request):
-        if name in {"atlas-japan.js", "style.js", "atlas-walk.js", "vector-reader.js"}:
+        if name in {"atlas-japan.js", "style.js", "atlas-walk.js", "vector-reader.js", "summer-rail.js"}:
             return atlas_asset(request, WEB / "tokyo" / name)
         directory = WEB.parent / "data" / "tokyo" / "japan"
         if name not in {"japan.pmtiles", "coverage.json", "pmtiles.js", "maplibre-gl.js", "maplibre-gl.css"} or not (directory / name).is_file():

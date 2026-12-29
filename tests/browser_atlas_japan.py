@@ -23,6 +23,31 @@ with sync_playwright() as pw:
     page.wait_for_function("ready && map.hits.length && regionIndex.length>1900")
     warm = sum(r.path.endswith("/japan.pmtiles") for r in requests[start:])
     assert 0 < warm < cold, (cold, warm)
+    assert not any(r.path.endswith("summer-rail.js") for r in requests)
+    page.evaluate("map.native.on('error', e=>{window.skinError=e.error.message});void 0")
+    page.click("#displayToggle")
+    page.click("[data-skin=summer]")
+    page.wait_for_selector(".summer-rail")
+    page.select_option("#skinSeason","spring")
+    page.click("[data-style=minimal]")
+    page.evaluate("map.jumpTo({center:[139.485,35.304],zoom:14.8})")
+    page.wait_for_selector(".rail-candle")
+    page.wait_for_selector(".rail-train")
+    assert page.locator(".rail-boat").count() > 0
+    assert page.evaluate("map.native.getLayoutProperty('stores','visibility')") == "none"
+    page.uncheck("[name=effects]")
+    assert page.locator(".rail-motion").count() == 0
+    assert page.evaluate("!window.skinError && map.native.hasImage('summer-grove')")
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function("ready && map.hits.length && map.native.hasImage('ramune')")
+    page.click("#displayToggle")
+    assert page.input_value("#skinSeason") == "spring"
+    assert not page.is_checked("[name=effects]")
+    page.click("#resetDisplay")
+    assert page.evaluate("""!map.native.hasImage('ramune') && !map.native.getLayer('park-trees')
+        && map.native.getPaintProperty('rail','line-color')==='#92969d'""")
+    assert page.locator(".rail-art").count() == 0
+    page.keyboard.press("Escape")
     page.click("#displayToggle")
     for style, visibility, level in [("minimal","none",15),("detailed","visible",13),("adaptive","visible",15)]:
         page.click(f'[data-style="{style}"]')

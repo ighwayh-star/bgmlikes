@@ -101,6 +101,21 @@ export async function loadJapan(coverage,header) {
 }
 
 class JapanMap extends AtlasMap {
+  async setSkin(name,season,effects) {
+    const next = name === "summer" ? season + ":" + effects : "";
+    if ((this.skinKey || "") === next) return;
+    this.skinKey = next;
+    const revision = this.skinRevision = (this.skinRevision || 0) + 1;
+    this.removeSkin?.();
+    this.removeSkin = null;
+    if (!next) return;
+    const [module] = await Promise.all([
+      import("./summer-rail.js?v=1"),
+      this.styleReady || new Promise(resolve => this.native.once("load",resolve)),
+    ]);
+    if (this.skinRevision !== revision) return;
+    this.removeSkin = module.installSummerRail(this,season,effects);
+  }
   setStyle(id) {
     if (!this.native) {
       const {style,missing,storeFilter} = makeAtlasStyle(true,this.api.archive);
