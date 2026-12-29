@@ -26,12 +26,25 @@
       }}) : startRead("map-config", {cache:"no-store"});
       const initialOwner = startRead("me", {cache:"no-store"});
       const initialOverview = startRead("atlas?overview=true", {priority:"high"});
-      const initialAtlas = startRead("atlas?full=true&compact=true", {cache:"no-cache", priority:"low"});
+      // Leave the first network round to the renderer on a cold Japan visit.
+      // A cached SDK releases the snapshot immediately.
+      let releaseAtlas;
+      const rendererHeadStart = new Promise(resolve => {
+        releaseAtlas = resolve;
+        if (localJapan) setTimeout(resolve, 1800);
+        else resolve();
+      });
+      const initialAtlas = rendererHeadStart.then(() =>
+        startRead("atlas?full=true&compact=true", {cache:"no-cache", priority:"low"}));
       if (localJapan) {
         for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=2"]) {
           const el=document.createElement("link");
           el.rel=name.startsWith("atlas-japan")?"modulepreload":"preload";
           el.as=name.endsWith(".css")?"style":"script";
+          if (name==="maplibre-gl.js") {
+            el.fetchPriority="high";
+            el.onload=el.onerror=()=>releaseAtlas();
+          }
           el.href="/atlas-japan/"+name;
           document.head.append(el);
         }
@@ -2540,13 +2553,14 @@
         const owner = await readInitial(initialOwner);
         initDisplay(config, api, owner);
         initLibrary(owner);
-        let pendingKey, indexed = false;
+        let pendingKey, indexed = false, previewVisible = false;
         const overviewMessage = "可拖动地图、选择地标，正在加载完整资料…";
         const showOverview = async () => {
           const {data:rows} = await initialOverview;
-          if (indexed || !Array.isArray(rows) || !Array.isArray(rows[0])) return;
-          subset = [];
-          for (const [key,lat,lng,tone,label,priority] of rows) {
+          if (ready || previewVisible || !$("mapSetup").hidden) return;
+          if (!indexed && (!Array.isArray(rows) || !Array.isArray(rows[0]))) return;
+          subset = indexed ? (mine ? all.filter(p=>visibleWork(p.w)) : all) : [];
+          if (!indexed) for (const [key,lat,lng,tone,label,priority] of rows) {
             if (mine && !visibleWork({id:Number(key.split("/")[0])})) continue;
             const color = /^#[a-f0-9]{6}$/i.test(tone) ? tone : "#dc366d";
             subset.push({key,xy:mercator([lng,lat]),color,label,priority});
@@ -2557,9 +2571,19 @@
           };
           map.onIdle = () => updateDots();
           updateDots(true);
+          previewVisible = true;
           $("summary").textContent = overviewMessage;
           performance.mark("atlas-overview");
         };
+        if (localJapan) {
+          const firstTile = event => {
+            if (event.tile?.state !== "loaded") return;
+            map.native.off("sourcedata", firstTile);
+            map.native.once("render", () => showOverview().catch(() => {}));
+          };
+          map.native.on("sourcedata", firstTile);
+          map.native.once("load", () => map.native.off("sourcedata", firstTile));
+        }
         const [data] = await Promise.all([
           readInitial(initialAtlas).then(snapshot=>{
             addWorks(snapshot.works);
@@ -2574,8 +2598,10 @@
             }, 25000);
             map.whenReady(() => {
               clearTimeout(timer);
-              $("summary").textContent = "正在加载巡礼地标…";
-              showOverview().catch(() => {}); // The full snapshot can always start independently.
+              if (!previewVisible && !indexed) {
+                $("summary").textContent = "正在加载巡礼地标…";
+                showOverview().catch(() => {});
+              }
               resolve();
             });
           }),
