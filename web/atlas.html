@@ -25,7 +25,8 @@
         minimalMapId:"minimal", mapId:"adaptive", detailedMapId:"detailed"
       }}) : startRead("map-config", {cache:"no-store"});
       const initialOwner = startRead("me", {cache:"no-store"});
-      const initialAtlas = startRead("atlas?full=true&compact=true", {cache:"no-cache"});
+      const initialOverview = startRead("atlas?overview=true", {priority:"high"});
+      const initialAtlas = startRead("atlas?full=true&compact=true", {cache:"no-cache", priority:"low"});
       if (localJapan) {
         for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=2"]) {
           const el=document.createElement("link");
@@ -2184,6 +2185,7 @@
         showExtent(w.points);
       }
       $("q").oninput = () => {
+        if (!ready) return; // Replay the current query once the full search index is available.
         regionRequest++;
         if (region) {
           if (choosingPoints()) { limit=30; return searchNextRegion(); }
@@ -2537,10 +2539,32 @@
         if (!api || !$("mapSetup").hidden) return;
         const owner = await readInitial(initialOwner);
         initDisplay(config, api, owner);
+        initLibrary(owner);
+        let pendingKey, indexed = false;
+        const overviewMessage = "可拖动地图、选择地标，正在加载完整资料…";
+        const showOverview = async () => {
+          const {data:rows} = await initialOverview;
+          if (indexed || !Array.isArray(rows) || !Array.isArray(rows[0])) return;
+          subset = [];
+          for (const [key,lat,lng,tone,label,priority] of rows) {
+            if (mine && !visibleWork({id:Number(key.split("/")[0])})) continue;
+            const color = /^#[a-f0-9]{6}$/i.test(tone) ? tone : "#dc366d";
+            subset.push({key,xy:mercator([lng,lat]),color,label,priority});
+          }
+          map.onSelect = point => {
+            pendingKey = point?.key;
+            $("summary").textContent = point ? point.label + " · 正在加载详情…" : overviewMessage;
+          };
+          map.onIdle = () => updateDots();
+          updateDots(true);
+          $("summary").textContent = overviewMessage;
+          performance.mark("atlas-overview");
+        };
         const [data] = await Promise.all([
           readInitial(initialAtlas).then(snapshot=>{
             addWorks(snapshot.works);
             indexWorks(snapshot.history,true);
+            indexed = true;
             return snapshot;
           }),
           new Promise(resolve => {
@@ -2551,6 +2575,7 @@
             map.whenReady(() => {
               clearTimeout(timer);
               $("summary").textContent = "正在加载巡礼地标…";
+              showOverview().catch(() => {}); // The full snapshot can always start independently.
               resolve();
             });
           }),
@@ -2559,7 +2584,6 @@
         $("atlasVersion").textContent = data.modified
           ? "巡礼数据更新于 " + new Date(data.modified).toLocaleString("zh-CN")
           : "暂无巡礼快照";
-        initLibrary(owner);
         map.onSelect = p => {
           if (batch?.kind === "works") return;
           if (p) select(p);
@@ -2580,7 +2604,15 @@
         startJournal();
         finishBangumi();
         $("displayControl").hidden = false;
+        const pendingQuery = $("q").value;
         switchMode("explore");
+        if (pendingQuery) {
+          $("q").value = pendingQuery;
+          list();
+        } else if (pendingKey && byId.has(pendingKey) && !byId.get(pendingKey).archived) {
+          select(byId.get(pendingKey));
+        }
+        performance.mark("atlas-ready");
         if (innerWidth <= 770) fold(true);
         $("q").addEventListener("focus", () => {
           fold(false);

@@ -28,6 +28,10 @@ def test_revision_and_history(tmp_path):
         db.execute("INSERT INTO works VALUES(123,0,?)",
                    (json.dumps(snapshot(1, range(10))["bangumis"][0]),))
     assert client.get("atlas?full=true").json()["modified"] == 1
+    preview = client.get("atlas?overview=true")
+    assert preview.json() == [["123/0", 35, 135, None, "1", 0]]
+    validator = {"If-None-Match": preview.headers["etag"]}
+    assert client.get("atlas?overview=true", headers=validator).status_code == 304
     compact = "atlas?full=true&compact=true"
     first = client.get(compact, headers={"Accept-Encoding":"br"})
     assert first.headers["Content-Encoding"] == "br"
@@ -47,6 +51,8 @@ def test_revision_and_history(tmp_path):
     assert changed.status_code == 200 and changed.headers["etag"] != first.headers["etag"]
     assert changed.json()["history"][0]["points"][0]["id"] == "0"
     assert data["modified"] == 2
+    refreshed = client.get("atlas?overview=true", headers=validator)
+    assert refreshed.json() == [["123/1", 35, 135, None, "2", 0]]
     assert [p["id"] for p in data["history"][0]["points"]] == ["0"]
     assert data["works"] == client.get("atlas").json()
     assert all(p["name"] == "2" for p in data["works"][0]["points"])

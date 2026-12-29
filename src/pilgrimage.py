@@ -2,6 +2,7 @@
 import gzip
 import hashlib
 import json
+import math
 import re
 from zipfile import ZipFile
 import sqlite3
@@ -128,6 +129,24 @@ class Landmarks:
                 return result
 
 
+def overview_points(works):
+    """Match updateDots at desktop zoom 7, before personal marker overrides."""
+    cells = {}
+    scale = 512 * 2**7 / 13
+    for work in works:
+        for point in work["points"]:
+            lat, lng = point["geo"]
+            phi = math.radians(max(-85.051129, min(85.051129, lat)))
+            # Keep a representative per work so "my works" can filter first.
+            cell = (work["id"], math.floor((lng / 360 + .5) * scale),
+                    math.floor((.5 - math.asinh(math.tan(phi)) / math.tau) * scale))
+            rank = point.get("priority") or 0
+            if cell not in cells or rank > cells[cell][0]:
+                cells[cell] = (rank, [f"{work['id']}/{point['id']}", lat, lng,
+                                      work.get("color"), point.get("cn") or point.get("name") or work["title"], rank])
+    return [row for _, row in cells.values()]
+
+
 def register_map(app, path, session, blocked):
     cache = Landmarks(path)
     private = path.with_suffix(".personal.db")
@@ -222,11 +241,13 @@ def register_map(app, path, session, blocked):
     atlas_cache = {}
 
     @app.get("/v1/pilgrimage/atlas")
-    def atlas(request: Request, full: bool = False, compact: bool = False):
+    def atlas(request: Request, full: bool = False, compact: bool = False, overview: bool = False):
         # One compressed public dataset per database revision, no user preferences.
+        if overview:
+            full, compact = False, True
         accepted = {item.strip().lower() for item in request.headers.get("accept-encoding", "").split(",")}
         encoding = "br" if compact and "br" in accepted else "gzip"
-        variant = (full, compact, encoding)
+        variant = (full, compact, encoding, overview)
         with atlas_lock:
             stamp = path.stat().st_mtime_ns
             if stamp not in atlas_cache:
@@ -239,15 +260,17 @@ def register_map(app, path, session, blocked):
                         "SELECT id FROM snapshot UNION SELECT id FROM works WHERE payload!='null'"
                     ) if sid not in blocked]
                     data = list(cache.local(ids, db).values())
-                    history = [json.loads(raw) for sid, raw in db.execute(
+                    history = [] if not full else [json.loads(raw) for sid, raw in db.execute(
                         "SELECT id,payload FROM atlas_history") if sid not in blocked]
                     version = db.execute("SELECT max(version) FROM snapshot").fetchone()[0]
-                if compact:
+                if compact and not overview:
                     for work in data + history:
                         for point in work["points"]:
                             for field in ("originLink", "uid", "density", "isFolder", "fid", "mid"):
                                 point.pop(field, None)
                 payload = {"works": data, "history": history, "modified": version} if full else data
+                if overview:
+                    payload = overview_points(data)
                 encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
                 body = (brotli.compress(encoded, quality=5) if encoding == "br"
                         else gzip.compress(encoded, compresslevel=5, mtime=0))
