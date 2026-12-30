@@ -159,6 +159,14 @@ function kantoNetwork(feeds) {
     // Intercity searches use local buses as first/last-mile feeders.
     const tripDistance=distance(origin,destination);
     const intercity=tripDistance>35000;
+    // A station outside the local search radius can still have a direct
+    // bus to a walkable stop. Keep those lines eligible at the station.
+    const arrivalBuses=new Set();
+    if(intercity) for(const [id,d] of exits) {
+      if(Math.ceil(d/64)>walkLimit) continue;
+      for(const {line} of adjacent[id])
+        if(lines[line].mode==="bus") arrivalBuses.add(line);
+    }
     const islandLeg=national && [origin,destination].some(p=>distance(p,seto.stops[0])<15000);
     const limit=national && (intercity || islandLeg) ? 720 : 360;
     const heap=[], labels=new Map(), transfers=new Map();
@@ -217,7 +225,8 @@ function kantoNetwork(feeds) {
       for(const e of adjacent[id]) {
         const service=lines[e.line];
         if(service.mode==="bike" && !islandBike) continue;
-        if(skipBus && service.mode==="bus" && service.id!=="seto" && service.id!=="regional") continue;
+        if(skipBus && service.mode==="bus" && service.id!=="seto" && service.id!=="regional" &&
+            !arrivalBuses.has(e.line)) continue;
         if(line>=0 && line!==e.line) continue;
         let wait=0;
         if(line<0) {

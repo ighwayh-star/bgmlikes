@@ -5,6 +5,22 @@ const shinjuku=[35.68924,139.70107],sapporo=[43.0686,141.35],haneda=[35.5498,139
 function search(origin,destination,options={}){
   return route({origin,destination,departure:"2026-12-28T08:00:00+09:00",estimates:true,...options});
 }
+test("Takasaki Arena and Yamanaka Onsen can use the distant Kaga bus interchange in either direction",()=>{
+  const fs=require("node:fs"), zlib=require("node:zlib");
+  const buses=[10,11,17,18].map(n=>JSON.parse(zlib.gunzipSync(
+    fs.readFileSync(require.resolve("../web/japan-transit/jp"+n+".json.gz")))));
+  const router=require("../web/atlas-kanto.js")([require("../web/japanrail.gtfs.json"),...buses]);
+  const onsen=[36.24552,136.372793];
+  for(const arena of [[36.315591,139.012622],[36.316175,139.012701]]){
+    for(const [origin,destination] of [[arena,onsen],[onsen,arena]]){
+      const [result]=router({origin,destination,departure:"2026-12-30T09:05:00+09:00",estimates:true,walkLimit:25});
+      assert.ok(result && result.walk<=25);
+      const bus=result.steps.find(s=>s.mode==="bus");
+      assert.equal(bus[origin===arena?"origin":"destination"],"加賀温泉駅");
+      assert.ok(result.steps.some(s=>s.mode==="train"));
+    }
+  }
+});
 test("Compare door-to-door air with rail and honour opt-out",()=>{
   const results=search(shinjuku,sapporo,{air:true});
   assert.ok(results.some(r=>!r.feedsUsed.includes("air")));

@@ -116,7 +116,7 @@ const hybridBus=(()=>{
       if(!warm && idle.size>=capacity)discard(idle.keys().next().value);
       const packs=warm?[]:await Promise.all(urls.map(path=>readPack(path,signal)));
       signal.throwIfAborted();
-      const worker=warm?.worker || new Worker("/atlas-bus.js?v=10");
+      const worker=warm?.worker || new Worker("/atlas-bus.js?v=11");
       return new Promise((resolve,reject)=>{
         function finish(ok,value){
           clearTimeout(timer);

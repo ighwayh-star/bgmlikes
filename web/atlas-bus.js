@@ -5,7 +5,7 @@ function busNetwork(feed) {
   const feeds=feed.schema===2 ? feed.feeds : [feed];
   if (feeds.some(f=>f.schema===3)) {
     if (typeof module!=="undefined") return require("./atlas-kanto.js")(feeds);
-    importScripts("/atlas-kanto.js?v=5");
+    importScripts("/atlas-kanto.js?v=6");
     return self.kantoNetwork(feeds);
   }
   const stops=[],zones=[];
