@@ -169,7 +169,9 @@ function kantoNetwork(feeds) {
     }
     const islandLeg=national && [origin,destination].some(p=>distance(p,seto.stops[0])<15000);
     const limit=national && (intercity || islandLeg) ? 720 : 360;
-    const heap=[], labels=new Map(), transfers=new Map();
+    const heap=[], labels=new Map(), transfers=new Map(), deferred=[];
+    const maxRides=intercity && islandLeg?8:5;
+    let expanded=false;
     let offered=0;
     let best=Infinity, goal;
     // Keep alternative arrivals with fewer transfers or less walking.
@@ -189,6 +191,10 @@ function kantoNetwork(feeds) {
       const item={id,line,time,walk,rides,prev,edge,score};
       bucket.push(item);
       labels.set(key,bucket);
+      enqueue(item);
+    }
+    function enqueue(item) {
+      const {score}=item;
       let i=heap.length;
       while(i && heap[(i-1)>>1].score>score) {
         heap[i]=heap[(i-1)>>1];
@@ -212,7 +218,15 @@ function kantoNetwork(feeds) {
       return first;
     }
     for(const [id,d] of access(origin,walkLimit)) offer(id,-1,Math.ceil(d/64),Math.ceil(d/64),0);
-    while(heap.length && heap[0].score<best && offered<145000) {
+    while(offered<145000) {
+      // Reuse the settled rail/feeder search. Only revisit boarding states
+      // with untried bus edges, retaining their walk, time and ride budgets.
+      if(!heap.length && !goal && deferred.length) {
+        expanded=true;
+        for(const state of deferred) if(!state.dead) enqueue(state);
+        deferred.length=0;
+      }
+      if(!heap.length || heap[0].score>=best) break;
       const a=pop();
       if(a.dead) continue;
       const {id,line,time,walk,rides}=a;
@@ -221,12 +235,18 @@ function kantoNetwork(feeds) {
         best=time+exit;
         goal=a;
       }
-      const skipBus=intercity && line<0 && distance(origin,stops[id])>5000 && distance(destination,stops[id])>5000;
+      const deferBus=intercity && !expanded && line<0 &&
+        distance(origin,stops[id])>5000 && distance(destination,stops[id])>5000;
+      let pending=false;
       for(const e of adjacent[id]) {
         const service=lines[e.line];
         if(service.mode==="bike" && !islandBike) continue;
-        if(skipBus && service.mode==="bus" && service.id!=="seto" && service.id!=="regional" &&
-            !arrivalBuses.has(e.line)) continue;
+        if(intercity && line<0 && service.mode==="bus" && service.id!=="seto" && service.id!=="regional" &&
+            !arrivalBuses.has(e.line)) {
+          // A final bus must reach a walkable exit without another transfer.
+          if(rides+1===maxRides) continue;
+          if(deferBus) { pending=true; continue; }
+        }
         if(line>=0 && line!==e.line) continue;
         let wait=0;
         if(line<0) {
@@ -247,7 +267,8 @@ function kantoNetwork(feeds) {
 
         offer(e.to,e.line,time+wait+e.duration,walk,rides+(line<0?1:0),a,e);
       }
-      if(line<0 || rides>=(intercity && islandLeg?8:5) || time+7>=best) continue;
+      if(pending) deferred.push(a);
+      if(line<0 || rides>=maxRides || time+7>=best) continue;
       let neighbours=transfers.get(id);
       if(!neighbours) {
         neighbours=nearby(stops[id],550).filter(([next,d])=>d<=300 || stops[id][2]===stops[next][2] ||

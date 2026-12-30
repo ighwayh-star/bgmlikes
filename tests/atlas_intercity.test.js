@@ -5,11 +5,29 @@ const shinjuku=[35.68924,139.70107],sapporo=[43.0686,141.35],haneda=[35.5498,139
 function search(origin,destination,options={}){
   return route({origin,destination,departure:"2026-12-28T08:00:00+09:00",estimates:true,...options});
 }
-test("Takasaki Arena and Yamanaka Onsen can use the distant Kaga bus interchange in either direction",()=>{
+function nationalRouter(zones){
   const fs=require("node:fs"), zlib=require("node:zlib");
-  const buses=[10,11,17,18].map(n=>JSON.parse(zlib.gunzipSync(
+  const buses=zones.map(n=>JSON.parse(zlib.gunzipSync(
     fs.readFileSync(require.resolve("../web/japan-transit/jp"+n+".json.gz")))));
-  const router=require("../web/atlas-kanto.js")([require("../web/japanrail.gtfs.json"),...buses]);
+  return require("../web/atlas-kanto.js")([require("../web/japanrail.gtfs.json"),
+    require("../web/kantoferry.gtfs.json"),...buses]);
+}
+test("Intercity search resumes distant multi-bus connections on the Noto Peninsula",()=>{
+  const router=nationalRouter([16,17]);
+  const kanazawa=[36.5781,136.6482];
+  for(const stop of [[37.45275,137.0736],[37.44292,137.2704]]){
+    for(const [origin,destination] of [[kanazawa,stop],[stop,kanazawa]]){
+      const q={origin,destination,departure:"2026-12-30T09:05:00+09:00",estimates:true,walkLimit:25};
+      const [result]=router(q);
+      assert.ok(result && result.walk<=q.walkLimit && result.changes<=4);
+      assert.ok(result.steps.filter(s=>s.mode==="bus").length>=2);
+      assert.ok(result.steps.some(s=>s.mode==="train"));
+      assert.deepEqual(router({...q,walkLimit:0}),[]);
+    }
+  }
+});
+test("Takasaki Arena and Yamanaka Onsen can use the distant Kaga bus interchange in either direction",()=>{
+  const router=nationalRouter([10,11,17,18]);
   const onsen=[36.24552,136.372793];
   for(const arena of [[36.315591,139.012622],[36.316175,139.012701]]){
     for(const [origin,destination] of [[arena,onsen],[onsen,arena]]){
