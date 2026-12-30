@@ -152,6 +152,11 @@ $("list").addEventListener("click", e=>{
 function comparePicked() {
   const ids=[...batch.keys].filter(id=>workIndex.has(id));
   if (ids.length!==batch.keys.size) return toast("部分作品尚无地标，请先添加并完成匹配");
+  const targets=ids.map(id=>workIndex.get(id));
+  if (targets.some(w=>w.part)) {
+    const selection=batch;
+    return withDetails(targets,()=>{ if(batch===selection)comparePicked(); });
+  }
   const original = batch.origin || {q:$("q").value, shelfTab, shelfStatus, limit,
     scroll:$("list").scrollTop, view:batch.view};
   switchMode("explore",0,{ids:new Set(ids),original});

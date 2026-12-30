@@ -232,6 +232,18 @@ def register_map(app, path, session, blocked):
     def atlas_page(request: Request):
         return atlas_asset(request, WEB / "atlas.html")
 
+    @app.get("/atlas-parts/{name}")
+    def public_part(name: str, request: Request):
+        if not re.fullmatch(r"(?:index|[a-f0-9]{32})\.json", name):
+            raise HTTPException(404)
+        file = path.parent / "atlas-parts" / name
+        if not file.is_file():
+            raise HTTPException(404)
+        response = atlas_asset(request, file)
+        if name != "index.json":
+            response.headers["Cache-Control"] = "public, max-age=604800, immutable"
+        return response
+
     @app.get("/atlas-japan/{name}")
     def japan_asset(name: str, request: Request):
         if name in {"atlas-japan.js", "style.js", "atlas-walk.js", "vector-reader.js", "summer-rail.js"}:

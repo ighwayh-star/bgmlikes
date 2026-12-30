@@ -14,15 +14,18 @@ function resource(name) {
   });
 }
 
-// Cache only the opening view. Always re-read the header so a new archive
+// Always re-read the header so a new archive
 // cannot be paired with stale directories or tiles at the same offsets.
 async function openArchive(url,header) {
   await resource("pmtiles.js");
   const source=new pmtiles.FetchSource(url);
   const read=source.getBytes.bind(source);
-  let cache;
-  try{cache=self.caches?.open("atlas-overview-v1").catch(()=>null);}catch{}
-  let budget=20, prefix;
+  let cache, streets;
+  try{
+    cache=self.caches?.open("atlas-overview-v1").catch(()=>null);
+    streets=self.caches?.open("atlas-viewport-v1").catch(()=>null);
+  }catch{}
+  let budget=20, prefix, writes=0;
   source.getBytes=async(offset,length,signal,etag)=>{
     if(!offset && header){
       const pending=header;
@@ -36,12 +39,13 @@ async function openArchive(url,header) {
     // The opening read already contains the metadata in most Japan archives.
     if(offset && prefix && etag===prefix.etag && offset+length<=prefix.data.byteLength)
       return {data:prefix.data.slice(offset,offset+length),etag};
-    if(!offset || !etag || length>524288 || budget--<=0)return read(offset,length,signal,etag);
-    const store=await cache;
+    if(!offset || !etag || length>524288)return read(offset,length,signal,etag);
+    const opening=budget-- > 0;
+    const store=await (opening ? cache : streets);
     if(!store)return read(offset,length,signal,etag);
     const key=url+"?v="+encodeURIComponent(etag)+"&range="+offset+"-"+length;
     try{
-      const hit=await store.match(key);
+      const hit=await store.match(key) || await (await (opening ? streets : cache))?.match(key);
       if(hit){
         const data=await hit.arrayBuffer();
         if(data.byteLength===length)return {data,etag};
@@ -50,8 +54,9 @@ async function openArchive(url,header) {
     const result=await read(offset,length,signal,etag);
     if(result.etag===etag && result.data.byteLength===length){
       store.put(key,new Response(result.data)).then(async()=>{
-        const keys=await store.keys();
-        if(keys.length>48)await Promise.all(keys.slice(0,-40).map(k=>store.delete(k)));
+        if(!opening && writes++%24)return;
+        const keys=await store.keys(), limit=opening ? 48 : 192;
+        if(keys.length>limit)await Promise.all(keys.slice(0,-limit).map(k=>store.delete(k)));
       }).catch(()=>{});
     }
     return result;

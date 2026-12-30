@@ -8,14 +8,13 @@
 
     <link rel="preload" as="script" href="/atlas-google.js?v=view-1">
     <link rel="preload" as="script" href="/atlas-library.js?v=view-1">
-    <link rel="preload" as="script" href="/atlas-regions.js?v=view-1">
-    <link rel="preload" as="script" href="/atlas-batch.js?v=batch-2">
+    <link rel="preload" as="script" href="/atlas-regions.js?v=parts-1">
+    <link rel="preload" as="script" href="/atlas-batch.js?v=batch-3">
     <link rel="preload" as="script" href="/atlas-personal.js?v=bangumi-2">
     <link rel="preload" as="script" href="/atlas-hybrid.js?v=11">
     <link rel="preload" as="script" href="/atlas-planner.js?v=17">
     <script>
-      // Start the large public snapshot while the HTML and map SDK are loading.
-      // Only the snapshot may be reused after HTTP revalidation.
+      // Personal data stays out of the shared geographic cache.
       function startRead(route, options) {
         return fetch("/v1/pilgrimage/" + route, options).then(response => {
           if (!response.ok) throw Error("加载失败 " + response.status);
@@ -27,7 +26,10 @@
         minimalMapId:"minimal", mapId:"adaptive", detailedMapId:"detailed"
       }}) : startRead("map-config", {cache:"no-store"});
       const initialOwner = startRead("me", {cache:"no-store"});
-      const initialOverview = startRead("atlas?overview=true", {priority:"high"});
+      const regional = localJapan && !new URLSearchParams(location.search).has("demo");
+      let fallbackOverview;
+      const initialOverview = regional ? new Promise(resolve=>{ fallbackOverview = resolve; })
+        : startRead("atlas?overview=true", {priority:"high"});
       // Leave the first network round to the renderer on a cold Japan visit.
       // A cached SDK releases the snapshot immediately.
       let releaseAtlas;
@@ -36,10 +38,20 @@
         if (localJapan) setTimeout(resolve, 1800);
         else resolve();
       });
-      const initialAtlas = Promise.race([rendererHeadStart,initialOverview]).then(() =>
-        startRead("atlas?full=true&compact=true&packed=true", {cache:"no-cache", priority:"low"}));
+      const fullSnapshot = () => startRead("atlas?full=true&compact=true&packed=true", {cache:"no-cache", priority:"low"});
+      const initialAtlas = regional ? fetch("/atlas-parts/index.json", {cache:"no-cache",priority:"low"})
+        .then(async response => {
+          if (!response.ok) throw Error("Index unavailable");
+          const data = await response.json();
+          if (data.format !== 2 || !data.works?.length) throw Error("Invalid index");
+          fallbackOverview({});
+          return {data};
+        }).catch(()=>{
+          fallbackOverview(startRead("atlas?overview=true", {priority:"high"}));
+          return fullSnapshot();
+        }) : Promise.race([rendererHeadStart,initialOverview]).then(fullSnapshot);
       if (localJapan) {
-        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=6"]) {
+        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=7"]) {
           const el=document.createElement("link");
           el.rel=name.startsWith("atlas-japan")?"modulepreload":"preload";
           el.as=name.endsWith(".css")?"style":"script";
@@ -1550,7 +1562,7 @@
     <script src="/atlas-google.js?v=view-1"></script>
     <script>
       const initialSDK = (localJapan
-        ? import("/atlas-japan/atlas-japan.js?v=6").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
+        ? import("/atlas-japan/atlas-japan.js?v=7").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
         : readInitial(initialConfig).then(config=>config.key?loadGoogleMaps(config.key):null)
       ).then(data=>({data}),error=>({error}));
       const $ = (id) => document.getElementById(id),
@@ -2158,6 +2170,7 @@
         list();
       }
       function list() {
+        const token = ++viewportRequest;
         if (mode==="route" && planner.renderList()) return;
         if (filter) return renderScenes();
         if (comparison) return comparisonList();
@@ -2169,8 +2182,23 @@
           $("list").querySelector("button").onclick = () => switchMode("film");
           return;
         }
-        if (mode === "explore" && $("q").value.trim())
-          return searchAtlas($("q").value.trim());
+        if (mode === "explore" && $("q").value.trim()) {
+          const query = $("q").value.trim();
+          searchAtlas(query);
+          if (works.some(w=>w.part && visibleWork(w))) {
+            $("summary").textContent += " · 正在检索全国地标…";
+            clearTimeout(searchDetailsTimer);
+            searchDetailsTimer = setTimeout(()=>{
+              const request = regionRequest;
+              const active = () => request===regionRequest && mode==="explore" && !filter &&
+                !region && !comparison && $("q").value.trim()===query;
+              loadDetails(works.filter(visibleWork), active).then(()=>{
+                if (active()) searchAtlas(query);
+              },()=>toast("部分地标加载失败，请重试"));
+            },350);
+          }
+          return;
+        }
         if (mode === "film") {
           renderLibrary();
           return;
@@ -2203,9 +2231,18 @@
           rows = [...nearest.values()].sort((a,b) => a.distance-b.distance || a.count-b.count).map(item => item.p);
           $("summary").textContent = "当前视野 · " + count + " 个地标";
         } else {
-          rows = subset.filter((p) => p.search.includes(q));
+          rows = subset.filter((p) => (p.search || p.w.search).includes(q));
           $("summary").textContent = rows.length + " 个地标" +
             (mode === "route" ? (map.itinerary ? " · 方案预览" : " · 短途沿街预览 · 灰虚线为示意") : "");
+        }
+        const missing = rows.slice(0,limit).filter(p=>p.w?.part);
+        if (missing.length) {
+          $("list").textContent = "正在加载附近地标…";
+          const active = () => token===viewportRequest && !filter && !region && !comparison;
+          loadDetails(missing.map(p=>p.w), active).then(()=>{
+            if (active()) list();
+          },()=>toast("附近地标加载失败，请移动地图重试"));
+          return;
         }
         $("list").innerHTML =
           rows
@@ -2279,6 +2316,13 @@
       }
 
       function switchMode(m, id = 0, mixed = null) {
+        const targets = mixed ? [...mixed.ids].map(id=>workIndex.get(id)) :
+          m === "route" ? state.plans.flatMap(plan=>plan.ids).map(k=>byId.get(k)?.w) :
+          m === "heart" || m === "check" ? ids(m).map(k=>byId.get(k)?.w) : [];
+        if (targets.some(w=>w?.part))
+          return withDetails(targets.filter(Boolean),()=>switchMode(m,id,mixed));
+        ++detailIntent;
+        clearTimeout(searchDetailsTimer);
         if(m==="route") hybridBus.catalog().catch(()=>{});
         endBatch(false);
         comparison = mixed;
@@ -2316,6 +2360,8 @@
         else if (returnView) map.flyTo(returnView);
       }
       function focusWork(w) {
+        clearTimeout(searchDetailsTimer);
+        if (w.part) return withDetails([w],()=>focusWork(w));
         if (!filter) {
           returnSearch =
             mode === "film" || (mode === "explore" && ($("q").value || region || comparison))
@@ -2333,6 +2379,8 @@
         showExtent(w.points);
       }
       $("q").oninput = () => {
+        ++detailIntent;
+        clearTimeout(searchDetailsTimer);
         if (!ready) return; // Replay the current query once the full search index is available.
         regionRequest++;
         if (region) {
@@ -2605,6 +2653,58 @@
         );
         download(cv.toDataURL("image/jpeg", 0.92), "巡礼对比.jpg");
       };
+      // Keep point references stable for markers, personal states and open cards.
+      const partRequests = new Map();
+      let detailIntent = 0, viewportRequest = 0, searchDetailsTimer;
+      async function fetchPart(key) {
+        if (!/^[a-f0-9]{32}$/.test(key)) throw Error("Invalid atlas part");
+        const response = await fetch("/atlas-parts/" + key + ".json");
+        if (!response.ok) throw Error("Atlas part " + response.status);
+        const data = await response.json();
+        for (const [id,rows] of Object.entries(data)) {
+          const work = workIndex.get(+id);
+          if (!work || work.part !== key || rows.length !== work.points.length)
+            throw Error("Atlas revision mismatch");
+          const copy = {id:work.id,points:rows.map((fields,i)=>{
+            const p = work.points[i];
+            return [p.id,...p.geo,p.priority,...fields];
+          })};
+          unpackWork(copy);
+          copy.points.forEach((p,i)=>Object.assign(work.points[i],p));
+          delete work.part;
+          indexWorks([work],false,true);
+        }
+      }
+      function loadPart(key) {
+        if (!partRequests.has(key))
+          partRequests.set(key,fetchPart(key).catch(error=>{
+            partRequests.delete(key);
+            throw error;
+          }));
+        return partRequests.get(key);
+      }
+      async function loadDetails(targets, active = () => true) {
+        const keys = [...new Set(targets.map(w=>w.part).filter(Boolean))];
+        // Bound parallelism on searches that need all geographic groups.
+        const worker = async () => {
+          while (keys.length && active()) {
+            await loadPart(keys.shift());
+            await new Promise(resolve=>setTimeout(resolve,0));
+          }
+        };
+        await Promise.all(Array.from({length:Math.min(3,keys.length)},worker));
+      }
+      function withDetails(targets, action) {
+        const intent = ++detailIntent;
+        if (!targets.some(w=>w.part)) return action();
+        toast("正在加载地标详情…");
+        loadDetails(targets).then(()=>{
+          if (intent === detailIntent) {
+            toast("");
+            action();
+          }
+        },()=>toast("地标详情加载失败，请重试或刷新地图"));
+      }
       function unpackWork(work) {
         const sid = work.id;
         work.points = work.points.map(row => {
@@ -2621,7 +2721,9 @@
         // Yield between works so panning and the lightweight overview stay responsive.
         let deadline = performance.now() + 10;
         for (const work of snapshot.works) {
-          if (snapshot.format === 1) unpackWork(work);
+          if (snapshot.format === 2)
+            work.points = work.points.map(([id,lat,lng,priority])=>({id,geo:[lat,lng],priority}));
+          else if (snapshot.format === 1) unpackWork(work);
           indexWorks([work]);
           if (performance.now() >= deadline) {
             if (globalThis.scheduler?.yield) await scheduler.yield();
@@ -2636,9 +2738,9 @@
         indexWorks(incoming);
         rankWorks();
       }
-      function indexWorks(incoming, archived = false) {
+      function indexWorks(incoming, archived = false, enrich = false) {
         for (const w of incoming) {
-          if (!archived) {
+          if (!archived && !enrich) {
             if (workIndex.has(w.id)) continue;
             workIndex.set(w.id,w);
             works.push(w);
@@ -2653,9 +2755,17 @@
             p.w = w;
             p.key = w.id + "/" + p.id;
             p.label = p.cn || p.name || w.title;
+            p.xy = mercator(pos(p));
+            p.color = color;
+            if (w.part) {
+              p.scenes = [p];
+              p.placeKey = "";
+              all.push(p);
+              byId.set(p.key,p);
+              continue;
+            }
             if (!groups.has(p.label)) groups.set(p.label, []);
             const candidates = groups.get(p.label);
-            p.xy = mercator(pos(p));
             p.scenes = candidates.find(([first]) =>
               Math.hypot(p.xy.x - first.xy.x, p.xy.y - first.xy.y) * metersPerWorld(p.xy.y) < 100
             );
@@ -2668,7 +2778,7 @@
               .join(" ")
               .toLowerCase();
             p.placeKey = normalizeQuery(p.cn) + "\0" + normalizeQuery(p.name) + "\0" + normalizeQuery(p.folder);
-            p.color = color;
+            if (enrich) continue;
             if (archived) {
               if (byId.has(p.key)) continue;
               p.archived = true;
@@ -2782,8 +2892,13 @@
           : "暂无巡礼快照";
         map.onSelect = p => {
           if (batch?.kind === "works") return;
-          if (p) select(p);
-          else if (current) restoreScene();
+          if (p) {
+            const point = byId.get(p.key);
+            if (point) withDetails([point.w],()=>select(point));
+          } else {
+            ++detailIntent;
+            if (current) restoreScene();
+          }
         };
         map.onResize = () => {
           layoutPortraits();
@@ -2806,7 +2921,7 @@
           $("q").value = pendingQuery;
           list();
         } else if (pendingKey && byId.has(pendingKey) && !byId.get(pendingKey).archived) {
-          select(byId.get(pendingKey));
+          map.onSelect(byId.get(pendingKey));
         }
         performance.mark("atlas-ready");
         if (innerWidth <= 770) fold(true);
@@ -2822,8 +2937,8 @@
       }
     </script>
     <script src="/atlas-library.js?v=view-1"></script>
-    <script src="/atlas-regions.js?v=view-1"></script>
-    <script src="/atlas-batch.js?v=batch-2"></script>
+    <script src="/atlas-regions.js?v=parts-1"></script>
+    <script src="/atlas-batch.js?v=batch-3"></script>
     <script src="/atlas-personal.js?v=bangumi-2"></script>
     <script src="/atlas-hybrid.js?v=11"></script>
     <script src="/atlas-planner.js?v=17"></script>

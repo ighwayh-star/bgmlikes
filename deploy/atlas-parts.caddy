@@ -1,0 +1,11 @@
+@atlasParts path_regexp atlasParts ^/atlas-parts/(index|[a-f0-9]{32})\.json$
+route @atlasParts {
+    uri strip_prefix /atlas-parts
+    root * /opt/bgmlikes/data/atlas-parts
+    header /index.json Cache-Control "public, no-cache"
+    @detail path_regexp detail ^/[a-f0-9]{32}\.json$
+    header @detail Cache-Control "public, max-age=604800, immutable"
+    file_server {
+        precompressed br gzip
+    }
+}

@@ -1,5 +1,13 @@
 # 部署到公网服务器
 
+## 20 Mbps 共享出口与自建地图缓存
+
+正式站在 eth0 上使用 `bgmlikes-qos.service`。网站 TCP 80/443、UDP 443 共用 12 Mbps，SSH 使用 1 Mbps，代理和其余流量共用 5.6 Mbps。各队列都可借用空闲带宽，总出口上限为 18.6 Mbps。只在原队列为 mq、接口与端口符合上述配置的服务器上使用。脚本位于 `/opt/bgmlikes/deploy/atlas-qos.sh`，可通过 `/etc/default/bgmlikes-qos` 设置 DEVICE 和 RATE_KBIT。使用 `tc -s class show dev eth0` 查看计数，使用 `sudo systemctl disable --now bgmlikes-qos` 停用并恢复默认多队列和 fq_codel。
+
+先启动应用，再运行 `venv/bin/python scripts/build_atlas_parts.py --site http://127.0.0.1:8000`。本地开发默认端口 8793，可省略参数。此脚本只读取公开地图快照，先写入按作品位置分组的详情文件，再原子替换索引。分区索引不可用时，浏览器会回退到完整快照。重新生成时若修改了分区格式，请先移除 `data/atlas-parts.etag`。
+
+将 `bgmlikes-atlas-parts.service` 和同名 timer 放入 `/etc/systemd/system/`，运行 `sudo systemctl daemon-reload`、`sudo systemctl enable --now bgmlikes-atlas-parts.timer`。每 10 分钟检查版本，未变化时不重建。正式站将 `atlas-parts.caddy` 放入 `/etc/caddy/`，在主域名配置块中加入 `import /etc/caddy/atlas-parts.caddy`，校验后热重载。只允许访问索引和指定格式的公开分区文件。未配置 Caddy 时应用也可提供这些文件。
+
 ## 日本自建底图
 
 `/atlas/japan` 与 `/atlas` 共用后端。先按[构建说明](../web/tokyo/README.md)在本地生成全国底图并运行 `python web/tokyo/assets.py`，再将 `data/tokyo/japan/` 下的 `japan.pmtiles`、`coverage.json`、`maplibre-gl.js`、`maplibre-gl.css` 和 `pmtiles.js` 放入服务器同一相对路径。文件需让 www-data 可读。应用从 web/tokyo 加载样式和适配器，无需在服务器开启 8795 端口。

@@ -1,0 +1,14 @@
+[Unit]
+Description=Share the public uplink between web, management and other traffic
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=-/etc/default/bgmlikes-qos
+ExecStart=/bin/bash /opt/bgmlikes/deploy/atlas-qos.sh
+ExecStop=/bin/bash /opt/bgmlikes/deploy/atlas-qos.sh stop
+
+[Install]
+WantedBy=multi-user.target

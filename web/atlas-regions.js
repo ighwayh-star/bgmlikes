@@ -159,6 +159,8 @@ function prepareRegion(entry, rings) {
 // Keep a small LRU. Never retain the user's camera, query or selections here.
 const regionShapes = new Map();
 async function openRegion(entry) {
+  clearTimeout(searchDetailsTimer);
+  ++detailIntent;
   const token=++regionRequest;
   const query=$("q").value;
   $("summary").textContent="正在定位 "+entry.cn+"…";
@@ -177,6 +179,9 @@ async function openRegion(entry) {
       if(regionShapes.size>3)regionShapes.delete(regionShapes.keys().next().value);
     }
     const area={...shape};
+    const targets=works.filter(w=>w.part && w.points.some(area.contains));
+    if (targets.length) await loadDetails(targets);
+    if (regionRequest!==token) return;
     area.query=query;
     area.view={center:map.getCenter(),zoom:map.getZoom()};
     closeCard();

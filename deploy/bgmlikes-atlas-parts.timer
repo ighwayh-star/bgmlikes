@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the public map revision every ten minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+Unit=bgmlikes-atlas-parts.service
+
+[Install]
+WantedBy=timers.target

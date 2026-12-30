@@ -13,6 +13,8 @@ with sync_playwright() as pw:
         page.route("https://maps.googleapis.com/maps/api/js?*", lambda r: r.fulfill(
             path=Path(__file__).with_name("atlas_google_stub.js"), content_type="text/javascript"))
         page.route("https://image.anitabi.cn/**", lambda r: r.abort())
+        # A server without generated parts must still provide the legacy overview.
+        page.route("**/atlas-parts/index.json", lambda r: r.fulfill(status=404))
         page.route("**/pilgrimage/atlas?full=true&compact=true&packed=true", lambda r: held.append(r))
         page.goto("http://127.0.0.1:8793" + path, wait_until="domcontentloaded")
         page.wait_for_function("!ready && map?.hits.length")
