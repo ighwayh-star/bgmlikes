@@ -334,15 +334,23 @@ function kantoNetwork(feeds) {
       return {walk,minutes:walk,feedsUsed:[],steps:walk?[{mode:"walk",start:clock(t),end:clock(t+walk)}]:[],
         segments:walk?[{mode:"walk",path:[a,b]}]:[]};
     }
+    const direct=distance(origin,destination);
     for(const mode of ["air","coach"]) {
-      const air=mode==="air",radius=air?80000:20000;
-      if(!q[mode] || distance(origin,destination)<(air?250000:50000)) continue;
-      const pairs=[];
+      const air=mode==="air";
+      if(!q[mode] || direct<(air?250000:50000)) continue;
+      const nearby=[],extended=[];
       for(const [u,v,duration] of corridors[mode]) for(const [i,j] of [[u,v],[v,u]]) {
         const a=terminals[i],b=terminals[j],x=distance(origin,a),y=distance(destination,b);
-        if(Math.max(x,y)<=radius) pairs.push({a,b,i,j,duration,score:x+y});
+        const pair={a,b,i,j,duration,score:x+y};
+        if(Math.max(x,y)<=(air?80000:20000)) nearby.push(pair);
+        // Longer rail feeders can be worthwhile when the flight covers most of the trip.
+        else if(air && x+y<=direct/2) extended.push(pair);
       }
-      for(const {a,b,i,j,duration} of pairs.sort((a,b)=>a.score-b.score).slice(0,2)) {
+      const nearest=pairs=>pairs.sort((a,b)=>a.score-b.score).slice(0,2);
+      const before=results.length;
+      for(const pair of [...nearest(nearby),...nearest(extended)]) {
+        if(extended.includes(pair) && results.length>before) break;
+        const {a,b,i,j,duration}=pair;
         const from=a.slice(0,2),to=b.slice(0,2);
         const first=feeder(origin,from,0,walkLimit);
         if(!first) continue;

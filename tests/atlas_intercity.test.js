@@ -39,6 +39,18 @@ test("Takasaki Arena and Yamanaka Onsen can use the distant Kaga bus interchange
     }
   }
 });
+test("Takasaki Arena to Gushikawa via a distant airport, after the morning train",()=>{
+  const router=nationalRouter([10,11,47]);
+  const arena=[36.315591,139.012622], shop=[26.349002,127.870164];
+  for(const [origin,destination] of [[arena,shop],[shop,arena]]){
+    const q={origin,destination,departure:"2026-12-30T13:49:00+09:00",estimates:true,air:true,walkLimit:25};
+    const flight=router(q).find(r=>r.feedsUsed.includes("air"));
+    assert.ok(flight && flight.walk<=25);
+    assert.ok(flight.steps.some(s=>s.mode==="train"));
+    assert.ok(flight.steps.some(s=>s.mode==="bus"));
+    assert.match(flight.steps.find(s=>s.mode==="air").name,origin===arena?/HND → OKA/:/OKA → HND/);
+  }
+});
 test("Compare door-to-door air with rail and honour opt-out",()=>{
   const results=search(shinjuku,sapporo,{air:true});
   assert.ok(results.some(r=>!r.feedsUsed.includes("air")));
