@@ -39,7 +39,7 @@
       const initialAtlas = Promise.race([rendererHeadStart,initialOverview]).then(() =>
         startRead("atlas?full=true&compact=true&packed=true", {cache:"no-cache", priority:"low"}));
       if (localJapan) {
-        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=5"]) {
+        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=6"]) {
           const el=document.createElement("link");
           el.rel=name.startsWith("atlas-japan")?"modulepreload":"preload";
           el.as=name.endsWith(".css")?"style":"script";
@@ -1054,6 +1054,28 @@
       }
       #displayToggle { padding: 10px; border-radius: 50%; display: flex; }
       #displayToggle[aria-expanded=true] { color: var(--rose); }
+      #skinToggle:not([hidden]) {
+        position: absolute; right: 47px; top: 0;
+        display: flex; align-items: center; gap: 6px;
+        height: 39px; padding: 0 14px; border-radius: 24px;
+        white-space: nowrap; font-weight: 700; color: white;
+        background: #ce225c; box-shadow: 0 3px 14px #46213938;
+      }
+      #skinToggle[aria-expanded=true]:not([hidden]) { background: #126995; }
+      #skinPopup {
+        position:absolute; right:0; top:50px; width:min(262px,calc(100vw - 24px));
+        padding:14px; background:white; border-radius:18px; box-shadow:0 6px 24px #20355233;
+        max-height: min(55dvh, 380px); overflow-y:auto; overscroll-behavior:contain;
+      }
+      #skinPopup strong { display:block; margin-bottom:10px; }
+      #skinPopup button { font-size:13px; }
+      #skinChoices button { position:relative; }
+      #skinChoices button[aria-pressed=true]::after {
+        content:"✓"; position:absolute; right:6px; top:6px; background:#ce225c;
+        color:white; border-radius:50%; width:19px; line-height:19px;
+      }
+      #skinToggle:hover { filter: brightness(1.12); }
+      #skinToggle:focus-visible { outline: 3px solid white; outline-offset: 2px; }
       #displayPanel {
         position: absolute;
         top: 48px;
@@ -1094,8 +1116,15 @@
       .atlas-overlay.no-titles .portrait b { display: none; }
       .atlas-overlay.no-avatars .portrait b { margin-top: 12px; }
       #bar { max-width: calc(100% - 80px); }
+      main:has(#skinToggle:not([hidden])) #bar { max-width: calc(100% - 180px); }
       @media (max-width:770px) {
         #displayControl { top: 8px; right: 8px; }
+        #skinToggle:not([hidden]) { right: 41px; height: 35px; padding: 0 10px; gap: 4px; }
+        #skinToggle span { display: none; }
+        aside.fold:has(~ main #skinToggle:not([hidden])) { width: calc(96% - 130px); }
+        aside.fold #q { text-overflow: ellipsis; }
+        aside.fold ~ main:has(#skinToggle:not([hidden])) #bar { max-width: calc(100% - 16px); }
+        main:has(#skinToggle:not([hidden])) #bar { max-width: calc(100% - 134px); }
         #displayToggle { padding: 8px; }
         #bar { max-width: calc(100% - 58px); }
       }
@@ -1437,6 +1466,14 @@
       </section>
       <div class="toolbar" id="bar"></div>
       <div id="displayControl" hidden>
+        <button id="skinToggle" hidden aria-label="切换皮肤" aria-expanded="false" aria-controls="skinPopup">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2a10 10 0 1 0 0 20c2 0 2.6-1.7 1.6-3.1-1.4-2.1-.3-3.9 2.1-3.9H18c2.6 0 4-1.7 4-4 0-5-4.8-9-10-9Z"/>
+            <g fill="currentColor" stroke="none"><circle cx="6.5" cy="12" r="1.5"/><circle cx="10" cy="7.5" r="1.5"/><circle cx="16" cy="8.5" r="1.5"/></g>
+          </svg>
+          <b><span>切换</span>皮肤</b>
+        </button>
+        <section id="skinPopup" aria-label="选择地图皮肤" hidden><strong>选择地图皮肤</strong></section>
         <button id="displayToggle" title="地图显示设置" aria-label="地图显示设置" aria-controls="displayPanel" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7 12 2 22 7 12 12Z M2 12 12 17 22 12 M2 17 12 22 22 17"/></svg>
         </button>
@@ -1513,7 +1550,7 @@
     <script src="/atlas-google.js?v=view-1"></script>
     <script>
       const initialSDK = (localJapan
-        ? import("/atlas-japan/atlas-japan.js?v=5").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
+        ? import("/atlas-japan/atlas-japan.js?v=6").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
         : readInitial(initialConfig).then(config=>config.key?loadGoogleMaps(config.key):null)
       ).then(data=>({data}),error=>({error}));
       const $ = (id) => document.getElementById(id),
@@ -1582,12 +1619,14 @@
         ).join("");
         const defaults = { style: defaultStyle, skin:"original", season:"auto" };
         $("skinSettings").hidden = !localJapan;
+        const skinToggle = $("skinToggle");
+        skinToggle.hidden = !localJapan;
         const skins = [...panel.querySelectorAll("[data-skin]")];
         for (const box of checks) defaults[box.name] = true;
         let prefs = {...defaults};
         try {
           const saved = read(storageKey, {});
-          if (saved.skin === "summer") prefs.skin = "summer";
+          if (skins.some(button => button.dataset.skin === saved.skin)) prefs.skin = saved.skin;
           if ([...$("skinSeason").options].some(o => o.value === saved.season)) prefs.season = saved.season;
           if (saved.style === "detailed" || (Object.hasOwn(ids, saved.style) && ids[saved.style]))
             prefs.style = saved.style;
@@ -1639,7 +1678,32 @@
           }
           if (save) storeLocal(storageKey, prefs);
         }
+        const popup = $("skinPopup"), choices = $("skinChoices");
+        let pinned = false, closeTimer;
+        function showSkins(show, pin = false) {
+          clearTimeout(closeTimer);
+          pinned = show && pin;
+          if (show) {
+            open(false);
+            popup.append(choices);
+          } else if (!popup.hidden) {
+            $("skinOptions").before(choices);
+          }
+          popup.hidden = !show;
+          skinToggle.setAttribute("aria-expanded", String(show));
+        }
+        for (const node of [skinToggle, popup]) {
+          node.onpointerenter = e => {
+            clearTimeout(closeTimer);
+            if (e.pointerType === "mouse" && panel.hidden && popup.hidden) showSkins(true);
+          };
+          node.onpointerleave = () => {
+            if (!pinned) closeTimer = setTimeout(() => showSkins(false), 220);
+          };
+        }
+        skinToggle.onclick = () => showSkins(!pinned, true);
         function open(show) {
+          if (show) showSkins(false);
           panel.hidden = !show;
           $("displayToggle").setAttribute("aria-expanded", String(show));
           if (show) $("displayClose").focus();
@@ -1649,9 +1713,14 @@
         $("displayToggle").onclick = () => open(panel.hidden);
         $("displayClose").onclick = () => open(false);
         document.addEventListener("pointerdown", e => {
+          if (!popup.hidden && !popup.contains(e.target) && !skinToggle.contains(e.target)) showSkins(false);
           if (!panel.hidden && !controls.contains(e.target)) open(false);
         }, true);
         document.addEventListener("keydown", e => {
+          if (e.key === "Escape" && !popup.hidden) {
+            showSkins(false);
+            skinToggle.focus();
+          }
           if (e.key === "Escape" && !panel.hidden) {
             open(false);
             $("displayToggle").focus();
@@ -1662,6 +1731,11 @@
           apply();
         };
         for (const button of skins) button.onclick = () => {
+          if (!popup.hidden) {
+            showSkins(false);
+            skinToggle.focus({preventScroll:true});
+          }
+          if (button.dataset.skin === prefs.skin) return;
           prefs.skin = button.dataset.skin;
           apply();
         };

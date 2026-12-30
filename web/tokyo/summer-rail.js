@@ -163,7 +163,27 @@ function decorate(atlas,effects,undo){
     layer.append(el);
     return el;
   }
-  let frame=0,dirty=true;
+  const pins=landmarks.map(([kind,lng,lat,min,max])=>({
+    el:sticker(kind,0,0,kind==='fuji'?68:49),lng,lat,min,max
+  }));
+  let frame=0,dirty=true,train;
+  const water=[];
+  function follow(){
+    const zoom=m.getZoom();
+    for(const {el,lng,lat,min,max} of pins){
+      el.hidden=zoom<min || zoom>=max;
+      if(el.hidden)continue;
+      const {x,y}=m.project([lng,lat]);
+      el.style.transform='translate('+x+'px,'+(y-32)+'px)';
+    }
+    for(const {el,anchor} of water){
+      const {x,y}=m.project(anchor);
+      el.style.left=x+'px';
+      el.style.top=y+'px';
+    }
+    if(train)train.follow();
+  }
+  follow();
   function schedule(){
     if(!dirty || frame || m.isMoving() || atlas.isMoving() || !m.loaded())return;
     frame=requestAnimationFrame(redraw);
@@ -172,14 +192,12 @@ function decorate(atlas,effects,undo){
     frame=0;
     if(m.isMoving() || atlas.isMoving())return;
     dirty=false;
-    layer.replaceChildren();
-    layer.hidden=false;
+    for(const {el} of water)el.remove();
+    water.length=0;
     const zoom=m.getZoom(), w=host.clientWidth,h=host.clientHeight;
-    for(const [kind,lng,lat,min,max] of landmarks){
-      if(zoom<min || zoom>=max)continue;
-      const {x,y}=m.project([lng,lat]);
-      if(x>0 && x<w && y>0 && y<h)
-        sticker(kind,x,y-32,kind==='fuji'?68:49);
+    if(train && !train.inView(w,h)){
+      train.el.remove();
+      train=null;
     }
     if(zoom<8 || zoom>17)return;
     // Check the edges too, to keep boats out of narrow canals and off land.
@@ -191,12 +209,13 @@ function decorate(atlas,effects,undo){
           yield;
           if(!wet(x,y))continue;
           if(boats<2 && x>w*.2 && y>h*.25 && [[-48,0],[48,0],[0,-45],[0,45]].every(([a,b])=>wet(x+a,y+b))){
-            sticker('boat',x,y,32);
+            water.push({el:sticker('boat',x,y,32),anchor:m.unproject([x,y])});
             boats++;
           }else{
             const star=document.createElement('i');
             star.style.cssText='left:'+x+'px;top:'+y+'px;animation-delay:-'+glints*.47+'s';
             layer.append(star);
+            water.push({el:star,anchor:m.unproject([x,y])});
             glints++;
           }
         }
@@ -211,21 +230,22 @@ function decorate(atlas,effects,undo){
       } while(performance.now()<end);
       frame=requestAnimationFrame(advance);
     }
-    if(zoom>=11 && w>110 && h>130) placeTrain(m,w,h,sticker);
+    if(!train && zoom>=11 && w>110 && h>130)train=placeTrain(m,w,h,sticker);
     frame=requestAnimationFrame(advance);
   }
-  function hide(){
+  function pauseSampling(){
     cancelAnimationFrame(frame);
     frame=0;
     dirty=true;
-    layer.hidden=true;
   }
-  m.on('movestart',hide);
+  m.on('movestart',pauseSampling);
+  m.on('move',follow);
   m.on('idle',schedule);
   undo.push(()=>{
     cancelAnimationFrame(frame);
     m.off('idle',schedule);
-    m.off('movestart',hide);
+    m.off('movestart',pauseSampling);
+    m.off('move',follow);
     host.classList.remove('summer-rail','rail-motion');
     layer.remove();
     css.remove();
@@ -254,12 +274,28 @@ function placeTrain(m,w,h,sticker){
   if(!path)return;
   if(path[0].x>path[path.length-1].x)path.reverse();
   const train=sticker('train',0,0,39);
-  train.style.offsetPath='path("M'+path.map(p=>p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' L')+'")';
+  // Translate the existing route on pans without restarting the CSS animation.
+  const origin=m.unproject([0,0]), zoom=m.getZoom();
+  let scale=0;
+  function follow(){
+    const {x,y}=m.project(origin);
+    train.style.translate=x+'px '+y+'px';
+    const next=2**(m.getZoom()-zoom);
+    if(next===scale)return;
+    scale=next;
+    train.style.offsetPath='path("M'+path.map(p=>(p.x*scale).toFixed(1)+' '+(p.y*scale).toFixed(1)).join(' L')+'")';
+  }
+  follow();
   train.style.animationDuration=Math.max(6,best/24)+'s';
+  return {el:train,follow,inView(w,h){
+    const {x,y}=m.project(origin);
+    return zoom===m.getZoom() && path.every(p=>p.x+x>0 && p.x+x<w && p.y+y>0 && p.y+y<h);
+  }};
 }
 
 const skinCSS=`
 .rail-art{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.rail-art span[hidden]{display:none}
 .rail-art span,.rail-art i{position:absolute;display:block;filter:drop-shadow(0 1px 1px #45406740)}
 .rail-art span:not(.rail-train){translate:-50% -50%}
 .rail-art svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(1px 0 white) drop-shadow(-1px 0 white) drop-shadow(0 1px white) drop-shadow(0 -1px white)}

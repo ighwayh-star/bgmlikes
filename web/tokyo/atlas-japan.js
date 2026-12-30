@@ -110,7 +110,7 @@ class JapanMap extends AtlasMap {
     this.removeSkin = null;
     if (!next) return;
     const [module] = await Promise.all([
-      import("./summer-rail.js?v=2"),
+      import("./summer-rail.js?v=3"),
       this.styleReady || new Promise(resolve => this.native.once("load",resolve)),
     ]);
     if (this.skinRevision !== revision) return;

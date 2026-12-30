@@ -24,6 +24,36 @@ with sync_playwright() as pw:
     warm = sum(r.path.endswith("/japan.pmtiles") for r in requests[start:])
     assert 0 < warm < cold, (cold, warm)
     assert not any(r.path.endswith("summer-rail.js") for r in requests)
+    quick = page.locator("#skinToggle")
+    quick.hover()
+    page.wait_for_selector("#skinPopup [data-skin=original][aria-pressed=true]")
+    assert page.locator(".summer-rail").count() == 0
+    page.keyboard.press("Escape")
+    assert page.locator("#skinPopup").is_hidden()
+    quick.click()
+    page.click("#skinPopup [data-skin=summer]")
+    page.wait_for_selector(".summer-rail")
+    assert quick.get_attribute("aria-expanded") == "false"
+    assert page.locator("#displayPanel").is_hidden()
+    def check_drag(selector):
+        element = page.wait_for_selector(selector)
+        before = element.bounding_box()
+        page.mouse.move(829,420)
+        page.mouse.down()
+        page.mouse.move(902,454,steps=7)
+        page.wait_for_timeout(100)
+        assert page.evaluate("map.native.isMoving()")
+        after = element.bounding_box()
+        page.mouse.up()
+        assert after and after["x"] > before["x"] + 20, (before, after)
+
+    page.evaluate("map.jumpTo({center:[138.7274,35.3606],zoom:10})")
+    check_drag(".rail-fuji")
+    quick.click()
+    page.click("#skinPopup [data-skin=summer][aria-pressed=true]")
+    quick.click()
+    page.click("#skinPopup [data-skin=original]")
+    page.wait_for_selector(".summer-rail", state="detached")
     page.evaluate("map.native.on('error', e=>{window.skinError=e.error.message});void 0")
     page.click("#displayToggle")
     page.click("[data-skin=summer]")
@@ -34,6 +64,8 @@ with sync_playwright() as pw:
     page.wait_for_selector(".rail-candle")
     page.wait_for_selector(".rail-train")
     assert page.locator(".rail-boat").count() > 0
+    check_drag(".rail-train")
+    page.click("#displayToggle")  # Dragging the map closes the settings panel.
     assert page.evaluate("map.native.getLayoutProperty('stores','visibility')") == "none"
     page.uncheck("[name=effects]")
     assert page.locator(".rail-motion").count() == 0
