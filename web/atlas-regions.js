@@ -155,16 +155,28 @@ function prepareRegion(entry, rings) {
   };
   return {...entry, projected, contains, bounds:[{geo:[south,west]},{geo:[north,east]}]};
 }
+// Only administrative boundaries are independent of the current works.
+// Keep a small LRU. Never retain the user's camera, query or selections here.
+const regionShapes = new Map();
 async function openRegion(entry) {
   const token=++regionRequest;
   const query=$("q").value;
   $("summary").textContent="正在定位 "+entry.cn+"…";
   try {
-    const rings=entry.id ? (await regionData(entry.id)).flat() :
-      entry.outline ? [entry.outline] : pilgrimageOutline(entry);
-    if (regionRequest!==token) return;
-    if (!rings.length) throw Error("附近的独立地标不足，暂时无法生成巡礼区");
-    const area=prepareRegion(entry,rings);
+    let shape=entry.id && regionShapes.get(entry.id);
+    if (!shape) {
+      const rings=entry.id ? (await regionData(entry.id)).flat() :
+        entry.outline ? [entry.outline] : pilgrimageOutline(entry);
+      if (regionRequest!==token) return;
+      if (!rings.length) throw Error("附近的独立地标不足，暂时无法生成巡礼区");
+      shape=prepareRegion(entry,rings);
+    }
+    if (entry.id) {
+      regionShapes.delete(entry.id);
+      regionShapes.set(entry.id,shape);
+      if(regionShapes.size>3)regionShapes.delete(regionShapes.keys().next().value);
+    }
+    const area={...shape};
     area.query=query;
     area.view={center:map.getCenter(),zoom:map.getZoom()};
     closeCard();

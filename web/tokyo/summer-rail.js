@@ -163,8 +163,15 @@ function decorate(atlas,effects,undo){
     layer.append(el);
     return el;
   }
+  let frame=0,dirty=true;
+  function schedule(){
+    if(!dirty || frame || m.isMoving() || atlas.isMoving() || !m.loaded())return;
+    frame=requestAnimationFrame(redraw);
+  }
   function redraw(){
-    if(m.isMoving())return;
+    frame=0;
+    if(m.isMoving() || atlas.isMoving())return;
+    dirty=false;
     layer.replaceChildren();
     layer.hidden=false;
     const zoom=m.getZoom(), w=host.clientWidth,h=host.clientHeight;
@@ -178,33 +185,52 @@ function decorate(atlas,effects,undo){
     // Check the edges too, to keep boats out of narrow canals and off land.
     const wet=(x,y)=>m.queryRenderedFeatures([x,y],{layers:['water']}).length>0;
     let glints=0,boats=0;
-    for(let y=98;y<h-50 && glints<12;y+=132){
-      for(let x=62+(y%91);x<w-45 && glints<12;x+=176){
-        if(!wet(x,y))continue;
-        if(boats<2 && x>w*.2 && y>h*.25 && [[-48,0],[48,0],[0,-45],[0,45]].every(([a,b])=>wet(x+a,y+b))){
-          sticker('boat',x,y,32);
-          boats++;
-        }else{
-          const star=document.createElement('i');
-          star.style.cssText='left:'+x+'px;top:'+y+'px;animation-delay:-'+glints*.47+'s';
-          layer.append(star);
-          glints++;
+    function* sampleWater(){
+      for(let y=98;y<h-50 && glints<12;y+=132){
+        for(let x=62+(y%91);x<w-45 && glints<12;x+=176){
+          yield;
+          if(!wet(x,y))continue;
+          if(boats<2 && x>w*.2 && y>h*.25 && [[-48,0],[48,0],[0,-45],[0,45]].every(([a,b])=>wet(x+a,y+b))){
+            sticker('boat',x,y,32);
+            boats++;
+          }else{
+            const star=document.createElement('i');
+            star.style.cssText='left:'+x+'px;top:'+y+'px;animation-delay:-'+glints*.47+'s';
+            layer.append(star);
+            glints++;
+          }
         }
       }
     }
+    const samples=sampleWater();
+    function advance(){
+      frame=0;
+      const end=performance.now()+3;
+      do {
+        if(samples.next().done)return;
+      } while(performance.now()<end);
+      frame=requestAnimationFrame(advance);
+    }
     if(zoom>=11 && w>110 && h>130) placeTrain(m,w,h,sticker);
+    frame=requestAnimationFrame(advance);
   }
-  function hide(){ layer.hidden=true; }
+  function hide(){
+    cancelAnimationFrame(frame);
+    frame=0;
+    dirty=true;
+    layer.hidden=true;
+  }
   m.on('movestart',hide);
-  m.on('idle',redraw);
+  m.on('idle',schedule);
   undo.push(()=>{
-    m.off('idle',redraw);
+    cancelAnimationFrame(frame);
+    m.off('idle',schedule);
     m.off('movestart',hide);
     host.classList.remove('summer-rail','rail-motion');
     layer.remove();
     css.remove();
   });
-  redraw();
+  schedule();
 }
 
 function placeTrain(m,w,h,sticker){

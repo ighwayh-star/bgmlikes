@@ -25,6 +25,9 @@ with sync_playwright() as pw:
     }""")
     for action,mask in [("heart",1),("check",3),("route",7)]:
         t.click(f'#detail [data-a="{action}"]')
+        if action == "route":
+            t.check('#tripPicker [data-index="0"]')
+            t.click('#tripPicker .trip-save')
         assert t.evaluate("map.statuses.get(sample.key)") == mask
     t.wait_for_selector(".scene-preview.loaded.is-selected .scene-status")
     assert t.locator(".scene-status").text_content()=="想去、已到访、行程"
@@ -47,6 +50,9 @@ with sync_playwright() as pw:
     t.wait_for_selector(".scene-status")
     for action in ("check","heart","route"):
         t.click(f'#detail [data-a="{action}"]')
+        if action == "route":
+            t.uncheck('#tripPicker [data-index="0"]')
+            t.click('#tripPicker .trip-save')
     assert t.evaluate("!map.statuses.size && !document.querySelector('.scene-status')")
     assert not errors, errors
     browser.close()

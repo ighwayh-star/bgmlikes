@@ -6,11 +6,13 @@
     <link rel="icon" href="data:,">
     <title>巡礼地图 · bgmLikes</title>
 
-    <link rel="preload" as="script" href="/atlas-google.js?v=planner-8">
-    <link rel="preload" as="script" href="/atlas-library.js?v=notes-1">
-    <link rel="preload" as="script" href="/atlas-regions.js?v=batch-1">
+    <link rel="preload" as="script" href="/atlas-google.js?v=view-1">
+    <link rel="preload" as="script" href="/atlas-library.js?v=view-1">
+    <link rel="preload" as="script" href="/atlas-regions.js?v=view-1">
     <link rel="preload" as="script" href="/atlas-batch.js?v=batch-2">
     <link rel="preload" as="script" href="/atlas-personal.js?v=bangumi-2">
+    <link rel="preload" as="script" href="/atlas-hybrid.js?v=11">
+    <link rel="preload" as="script" href="/atlas-planner.js?v=17">
     <script>
       // Start the large public snapshot while the HTML and map SDK are loading.
       // Only the snapshot may be reused after HTTP revalidation.
@@ -34,10 +36,10 @@
         if (localJapan) setTimeout(resolve, 1800);
         else resolve();
       });
-      const initialAtlas = rendererHeadStart.then(() =>
+      const initialAtlas = Promise.race([rendererHeadStart,initialOverview]).then(() =>
         startRead("atlas?full=true&compact=true&packed=true", {cache:"no-cache", priority:"low"}));
       if (localJapan) {
-        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=4"]) {
+        for (const name of ["pmtiles.js","maplibre-gl.js","maplibre-gl.css","style.js","atlas-japan.js?v=5"]) {
           const el=document.createElement("link");
           el.rel=name.startsWith("atlas-japan")?"modulepreload":"preload";
           el.as=name.endsWith(".css")?"style":"script";
@@ -1508,10 +1510,10 @@
       <small id="hint">选择实景照片或允许使用相机，照片仅在本机处理。</small>
     </dialog>
     <dialog id="plannerDialog" aria-label="智能规划行程"></dialog>
-    <script src="/atlas-google.js?v=planner-8"></script>
+    <script src="/atlas-google.js?v=view-1"></script>
     <script>
       const initialSDK = (localJapan
-        ? import("/atlas-japan/atlas-japan.js?v=4").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
+        ? import("/atlas-japan/atlas-japan.js?v=5").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
         : readInitial(initialConfig).then(config=>config.key?loadGoogleMaps(config.key):null)
       ).then(data=>({data}),error=>({error}));
       const $ = (id) => document.getElementById(id),
@@ -1902,32 +1904,13 @@
 
       // Keep the most prominent point in each small screen cell at regional scales.
       const portraits = new Map();
-      let lastZoom = -1;
       function updateDots(force = false) {
-        const z = Math.floor(map.getZoom());
-        if (!force && lastZoom === z) return;
-        lastZoom = z;
         const source = batch?.only || subset;
-        let points = source;
-        if (z < 16 && source.length > 200) {
-          const markerRank = point => map.picked?.has(point.key) ? 2 :
-            map.layers.status && map.statuses.has(point.key) ? 1 : 0;
-          const cells = new Map(),
-            scale = (512 * 2 ** z) / (z < 10 ? 13 : 10);
-          for (const p of source) {
-            const key =
-              Math.floor(p.xy.x * scale) + ":" + Math.floor(p.xy.y * scale);
-            const old = cells.get(key);
-            if (!old || markerRank(p) > markerRank(old) ||
-                (markerRank(p) === markerRank(old) && (p.priority || 0) > (old.priority || 0)))
-              cells.set(key, p);
-          }
-          points = [...cells.values()];
-        }
-        map.points = points;
+        if (!force && map.pointSource === source) return;
+        map.setPointSource(source);
         map.render();
       }
-      function portrait(w) {
+      function portrait(w,screen) {
         const el = document.createElement("button");
         el.className = "portrait";
         el.title = w.title;
@@ -1951,7 +1934,7 @@
           e.stopPropagation();
           focusWork(w);
         };
-        return map.marker(el, [w.center[1], w.center[0]], "top", -21);
+        return map.marker(el, [w.center[1], w.center[0]], "top", -21,screen);
       }
       function layoutPortraits() {
         if (!ready) return;
@@ -1967,11 +1950,12 @@
           map.getZoom() < 14.5
         ) {
           const bounds = map.getBounds();
+          const project = map.screenProjector();
           for (const w of ranked) {
             if (!visibleWork(w)) continue;
             if (!w.center || !bounds.contains([w.center[1], w.center[0]]))
               continue;
-            const { x, y } = map.project([w.center[1], w.center[0]]);
+            const { x, y } = project(mercator([w.center[1], w.center[0]]));
             if (
               x < (small ? 42 : 50) ||
               x > width - (small ? 42 : 50) ||
@@ -1989,7 +1973,7 @@
               continue;
             rects.push({ x, y });
             active.add(w.id);
-            if (!portraits.has(w.id)) portraits.set(w.id, portrait(w));
+            if (!portraits.has(w.id)) portraits.set(w.id, portrait(w,{x,y}));
           }
         }
         for (const [id, m] of portraits)
@@ -2013,7 +1997,7 @@
         if (comparison) subset = [...comparison.ids].flatMap(id=>workIndex.get(id).points);
         map.regionRings = region?.projected;
         if (region) subset = subset.filter(region.contains);
-        updateDots(true);
+        map.setPointSource(batch?.only || subset);
         layoutPortraits();
         // Wait until the camera settles before requesting screenshots at the new zoom.
         if (!filter) layoutScenes();
@@ -2117,21 +2101,8 @@
           renderLibrary();
           return;
         }
-        const q = $("q").value.trim().toLowerCase(),
-          c = map.getCenter(),
-          b = map.getBounds();
+        const q = $("q").value.trim().toLowerCase();
         let rows;
-        if (mode === "explore") {
-          rows = subset.filter((p) => b.contains(pos(p)));
-          const distance = (p) =>
-            (p.geo[0] - c.lat) ** 2 + ((p.geo[1] - c.lng) * 0.82) ** 2;
-          rows.sort((a, b) => distance(a) - distance(b));
-        } else rows = subset.filter((p) => p.search.includes(q));
-        $("summary").textContent =
-          (mode === "explore" ? "当前视野 · " : "") +
-              rows.length +
-              " 个地标" +
-              (mode === "route" ? (map.itinerary ? " · 方案预览" : " · 短途沿街预览 · 灰虚线为示意") : "");
         if (
           mode === "explore" &&
           !q &&
@@ -2143,12 +2114,24 @@
           $("summary").textContent =
             "当前视野 · " + rows.length + " 部标注作品";
         } else if (mode === "explore") {
-          const seen = new Set();
-          rows = rows.filter((p) => {
-            if (seen.has(p.scenes)) return false;
-            seen.add(p.scenes);
-            return true;
-          });
+          const c = map.getCenter(), bounds = map.getBounds();
+          const candidates = map.pointSource === subset && map.windowCache &&
+            Math.abs(c.lng) < 170 && map.getZoom() >= 10 ? map.nearby : subset;
+          const nearest = new Map();
+          let count = 0;
+          for (const p of candidates) {
+            if (!bounds.contains(pos(p))) continue;
+            const distance = (p.geo[0]-c.lat)**2 + ((p.geo[1]-c.lng)*.82)**2;
+            const old = nearest.get(p.scenes);
+            if (!old || distance < old.distance) nearest.set(p.scenes, {p,distance,count});
+            count++;
+          }
+          rows = [...nearest.values()].sort((a,b) => a.distance-b.distance || a.count-b.count).map(item => item.p);
+          $("summary").textContent = "当前视野 · " + count + " 个地标";
+        } else {
+          rows = subset.filter((p) => p.search.includes(q));
+          $("summary").textContent = rows.length + " 个地标" +
+            (mode === "route" ? (map.itinerary ? " · 方案预览" : " · 短途沿街预览 · 灰虚线为示意") : "");
         }
         $("list").innerHTML =
           rows
@@ -2560,17 +2543,35 @@
           return {id,geo:[lat,lng],priority,name,cn,image,ep,s,folder,origin,originURL,hasMark,mark:""};
         });
       }
-      function addWorks(incoming) {
-        for (const w of incoming) {
-          if (workIndex.has(w.id)) continue;
-          workIndex.set(w.id, w);
-          works.push(w);
+      async function loadSnapshot(snapshot) {
+        // Yield between works so panning and the lightweight overview stay responsive.
+        let deadline = performance.now() + 10;
+        for (const work of snapshot.works) {
+          if (snapshot.format === 1) unpackWork(work);
+          indexWorks([work]);
+          if (performance.now() >= deadline) {
+            if (globalThis.scheduler?.yield) await scheduler.yield();
+            else await new Promise(resolve => setTimeout(resolve, 0));
+            deadline = performance.now() + 10;
+          }
         }
+        indexWorks(snapshot.history,true);
+        rankWorks();
+      }
+      function addWorks(incoming) {
         indexWorks(incoming);
+        rankWorks();
       }
       function indexWorks(incoming, archived = false) {
         for (const w of incoming) {
+          if (!archived) {
+            if (workIndex.has(w.id)) continue;
+            workIndex.set(w.id,w);
+            works.push(w);
+          }
           const groups = new Map();
+          const color = /^#[a-f0-9]{6}$/i.test(w.color) ? w.color : "#dc366d";
+          w.titleKeys = [w.title,w.original,w.abbr,w.id].filter(Boolean).map(normalizeQuery);
           w.search = [w.id, w.title, w.original, w.abbr, w.city]
             .join(" ")
             .toLowerCase();
@@ -2592,7 +2593,8 @@
             p.search = [w.search, p.cn, p.name, p.folder]
               .join(" ")
               .toLowerCase();
-            p.color = /^#[a-f0-9]{6}$/i.test(w.color) ? w.color : "#dc366d";
+            p.placeKey = normalizeQuery(p.cn) + "\0" + normalizeQuery(p.name) + "\0" + normalizeQuery(p.folder);
+            p.color = color;
             if (archived) {
               if (byId.has(p.key)) continue;
               p.archived = true;
@@ -2608,7 +2610,8 @@
             }
           }
         }
-        if (archived) return;
+      }
+      function rankWorks() {
         works.sort((a, b) => b.points.length - a.points.length);
         ranked = works
           .filter((w) => w.icon || w.cover)
@@ -2635,6 +2638,14 @@
       async function start() {
         const config = await readInitial(initialConfig);
         if (!localJapan && !config.key) return setupMap("服务端尚未配置 Google 地图。");
+        // The index needs neither the map engine nor the account. Keep errors
+        // contained until the map setup path is ready to handle them.
+        let indexed = false;
+        const indexReady = readInitial(initialAtlas).then(async snapshot => {
+          await loadSnapshot(snapshot);
+          indexed = true;
+          return {data:snapshot};
+        }).catch(error => ({error}));
         const api = await readInitial(initialSDK).catch(error => {
           setupMap(error.message);
           return null;
@@ -2643,7 +2654,7 @@
         const owner = await readInitial(initialOwner);
         initDisplay(config, api, owner);
         initLibrary(owner);
-        let pendingKey, indexed = false, previewVisible = false;
+        let pendingKey, previewVisible = false;
         const overviewMessage = "可拖动地图、选择地标，正在加载完整资料…";
         const showOverview = async () => {
           const {data:rows} = await initialOverview;
@@ -2675,13 +2686,7 @@
           map.native.once("load", () => map.native.off("sourcedata", firstTile));
         }
         const [data] = await Promise.all([
-          readInitial(initialAtlas).then(snapshot=>{
-            if (snapshot.format === 1) snapshot.works.forEach(unpackWork);
-            addWorks(snapshot.works);
-            indexWorks(snapshot.history,true);
-            indexed = true;
-            return snapshot;
-          }),
+          readInitial(indexReady),
           new Promise(resolve => {
             const timer = setTimeout(() => {
               if ($("mapSetup").hidden) setupMap(localJapan ? "请检查本地日本地图文件与 WebGL 支持。" : "地图未能完成加载，请检查网络和密钥配置后重试。");
@@ -2742,8 +2747,8 @@
           planner.demo(demoId).catch(()=>toast("公交示例暂时不可用"));
       }
     </script>
-    <script src="/atlas-library.js?v=notes-1"></script>
-    <script src="/atlas-regions.js?v=batch-1"></script>
+    <script src="/atlas-library.js?v=view-1"></script>
+    <script src="/atlas-regions.js?v=view-1"></script>
     <script src="/atlas-batch.js?v=batch-2"></script>
     <script src="/atlas-personal.js?v=bangumi-2"></script>
     <script src="/atlas-hybrid.js?v=11"></script>

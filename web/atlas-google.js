@@ -333,9 +333,12 @@ class AtlasMap {
     return { contains: ([lng,lat]) => !!bounds?.contains({lng,lat}) };
   }
   project(coords) {
-    const c = this.centerXY(), p = mercator(coords), size = 512 * 2 ** this.getZoom();
-    return {x:(p.x-c.x)*size + this.container.clientWidth/2,
-      y:(p.y-c.y)*size + this.container.clientHeight/2};
+    return this.screenProjector()(mercator(coords));
+  }
+  screenProjector() {
+    const c = this.centerXY(), size = 512 * 2 ** this.getZoom();
+    const x = this.container.clientWidth/2, y = this.container.clientHeight/2;
+    return p => ({x:(p.x-c.x)*size+x,y:(p.y-c.y)*size+y});
   }
   resize() { this.render(); }
   targetXY({center, zoom = this.getZoom(), offset = [0,0]}) {
@@ -407,7 +410,7 @@ class AtlasMap {
     };
     this.flyTo(target);
   }
-  marker(element, coords, anchor = "center", offsetY = 0) {
+  marker(element, coords, anchor = "center", offsetY = 0, screen = null) {
     const marker = {
       xy:mercator(coords), element, offsetY,
       getElement: () => element,
@@ -417,14 +420,58 @@ class AtlasMap {
     element.style.transform = "translate(-50%, " + ({center:"-50%",top:"0%",bottom:"-100%"})[anchor] + ")";
     this.preventHits(element);
     this.markers.add(marker);
-    this.root.append(element);
-    const {x,y} = this.project(coords);
+    const {x,y} = screen || this.project(coords);
     this.position(marker,x,y);
+    this.root.append(element);
     return marker;
   }
   position({element,offsetY},x,y) {
-    element.style.left = Math.round(x) + "px";
-    element.style.top = Math.round(y+offsetY) + "px";
+    const left = Math.round(x) + "px", top = Math.round(y+offsetY) + "px";
+    if (element.style.left !== left) element.style.left = left;
+    if (element.style.top !== top) element.style.top = top;
+  }
+  setPointSource(source) {
+    if (this.pointSource !== source) this.windowCache = null;
+    this.pointSource = source;
+    // Status and batch edits change the winning markers, not their coordinates.
+    this.ranksDirty = true;
+  }
+  // Buffer the view so ordinary camera movement only walks nearby markers.
+  // Rebuild on the frame that crosses an edge, including during long flights.
+  preparePoints(c, scale, w, h, zoom) {
+    const source = this.pointSource;
+    if (!source) return;
+    const z = Math.floor(zoom), halfW = w/(2*scale), halfH = h/(2*scale);
+    // Include the 12px hit margin plus a full grid cell (up to 26px at
+    // fractional zoom). An offscreen point can still win an edge cell.
+    const prev = this.windowCache, margin = 40/scale;
+    const reuse = prev && prev.z === z && prev.count === source.length &&
+        Math.abs(c.x-prev.x)+halfW+margin <= prev.dx &&
+        Math.abs(c.y-prev.y)+halfH+margin <= prev.dy;
+    if (reuse && !this.ranksDirty) return;
+    this.ranksDirty = false;
+    if (!reuse) {
+      const dx = halfW*1.5 + 48/scale, dy = halfH*1.5 + 48/scale;
+      this.windowCache = {z,count:source.length,x:c.x,y:c.y,dx,dy};
+      this.nearby = source.length <= 200 ? source : source.filter(p =>
+        Math.abs(p.xy.x-c.x) <= dx && Math.abs(p.xy.y-c.y) <= dy);
+    }
+    const nearby = this.nearby;
+    if (z >= 16 || source.length <= 200) {
+      this.points = nearby;
+      return;
+    }
+    const cells = new Map(), units = 512 * 2 ** z / (z < 10 ? 13 : 10);
+    const rank = p => this.picked?.has(p.key) ? 2 :
+      this.layers.status && this.statuses.has(p.key) ? 1 : 0;
+    for (const p of nearby) {
+      // At z15 both coordinates fit in 21 bits, so these keys are exact.
+      const key = Math.floor(p.xy.x*units)*2097152 + Math.floor(p.xy.y*units);
+      const old = cells.get(key);
+      if (!old || rank(p)>rank(old) ||
+          (rank(p)===rank(old) && (p.priority||0)>(old.priority||0))) cells.set(key,p);
+    }
+    this.points = [...cells.values()];
   }
   render() {
     const origin = this.origin();
@@ -443,6 +490,7 @@ class AtlasMap {
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,w,h);
     const z = this.getZoom(), scale = 512 * 2 ** z, c = this.centerXY();
+    this.preparePoints(c,scale,w,h,z);
     const x = p => (p.x-c.x)*scale+w/2;
     const y = p => (p.y-c.y)*scale+h/2;
     const trace = points => {

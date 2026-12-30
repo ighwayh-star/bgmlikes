@@ -431,14 +431,15 @@ function previewGroups(avoidOverlap) {
     width =
       innerWidth <= 770 ? 62 : Math.min(100, Math.max(61, innerWidth * 0.07));
   const groups = [];
-  const points = (batch?.only || subset).filter((p) => safe(p.image) && bounds.contains(pos(p)));
+  const project = map.screenProjector();
+  const points = (batch?.only || subset).filter((p) => bounds.contains(pos(p)) && safe(p.image));
   if (avoidOverlap) points.sort((a, b) =>
     Number(b === current) - Number(a === current) ||
     (map.layers.status && Number(map.statuses.has(b.key)) - Number(map.statuses.has(a.key))) ||
     (b.priority || 0) - (a.priority || 0)
   );
   for (const p of points) {
-    const xy = map.project(pos(p));
+    const xy = project(p.xy);
     const group =
       avoidOverlap &&
       groups.find(
@@ -485,7 +486,8 @@ function layoutScenes() {
     const avoidOverlap = previewPreference === "smart" ||
       (previewPreference === "auto" && map.getZoom() < fullPreviewZoom);
     const groups = single ? [{ items: [current] }] : previewGroups(avoidOverlap);
-    for (const { items } of groups) {
+    for (const group of groups) {
+      const {items} = group;
       const p = items[0];
       active.add(p.key);
       const prev = previews.get(p.key);
@@ -518,7 +520,7 @@ function layoutScenes() {
       };
       img.src = originalScene?.point === p ? originalScene.src : p.image;
       el.append(img);
-      const marker = map.marker(el, pos(p), "bottom", -10);
+      const marker = map.marker(el, pos(p), "bottom", -10, single ? null : group);
       previews.set(p.key, marker);
     }
   }
@@ -622,15 +624,14 @@ const searchLabel = (s, q) => normalizeQuery(s).includes(q);
 function searchAtlas(raw) {
   const q = normalizeQuery(raw);
   const areas = regionMatches(q);
-  const titles = (w) => [w.title, w.original, w.abbr, w.id].filter(Boolean);
   const score = (w) =>
-    titles(w).some((t) => normalizeQuery(t) === q)
+    w.titleKeys.includes(q)
       ? 0
-      : titles(w).some((t) => normalizeQuery(t).startsWith(q))
+      : w.titleKeys.some((t) => t.startsWith(q))
         ? 1
         : 2;
   const hits = works
-    .filter((w) => visibleWork(w) && titles(w).some((t) => searchLabel(t, q)))
+    .filter((w) => visibleWork(w) && w.titleKeys.some((t) => t.includes(q)))
     .sort((a, b) => score(a) - score(b));
   const cities = new Map(),
     points = [];
@@ -641,7 +642,7 @@ function searchAtlas(raw) {
       cities.get(w.city).push(w);
     }
     for (const p of w.points)
-      if ([p.cn, p.name, p.folder].some((t) => t && searchLabel(t, q)))
+      if (p.placeKey.includes(q))
         points.push(p);
   }
   $("summary").textContent =
