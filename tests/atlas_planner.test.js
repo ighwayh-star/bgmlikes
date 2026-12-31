@@ -142,3 +142,211 @@ test("Tokyo estimates can be disabled and never masquerade as a free train",()=>
   assert.equal(scheduled[0].cost,420);
   assert.deepEqual(query({...q,estimates:true,walkLimit:1}),[]);
 });
+
+test("a missing first leg allows a daytime reference but never makes the plan complete",async()=>{
+  const [a,b,c,d]=points;
+  const fixed=group([a,b,c,d],0);
+  const [plan]=await compute(points,{...cfg,radius:0,fixedPath:fixed},{
+    road:async()=>null,
+    transit:async(from,to,stamp)=>{
+      if(from===fixed[0]) return [];
+      if(from===fixed[1]) return [{...train,minutes:730}];
+      return stamp.includes("T00:")?[train]:[];
+    }
+  });
+  assert.equal(plan.gaps,1);
+  assert.equal(plan.legs[0].gap,true);
+  assert.equal(plan.legs[2].reference,true);
+  assert.equal(plan.legs[2].arrival,null);
+  assert.equal(plan.legs[2].route.minutes,8);
+});
+
+test("a complete prefix must not silently switch to a different day",async()=>{
+  const fixed=group(points,0);
+  const [plan]=await compute(points,{...cfg,radius:0,fixedPath:fixed},{
+    road:async()=>null,
+    transit:async(from,to,stamp)=>from===fixed[0]?[{...train,minutes:730}]:
+      stamp.includes("T00:")?[train]:[]
+  });
+  assert.equal(plan.legs[1].gap,true);
+});
+
+test("a continuous walk cap remains binding after the cumulative budget is relaxed",async()=>{
+  const provider={road:async()=>walk,transit:async()=>[]};
+  const [blocked]=await compute(points.slice(0,2),{...cfg,limit:60,singleWalk:15},provider);
+  assert.equal(blocked.gaps,1);
+  const [accepted]=await compute(points.slice(0,2),{...cfg,limit:60,originalLimit:15},provider);
+  assert.equal(accepted.gaps,0);
+  assert.equal(accepted.legs[0].confirm,true);
+});
+
+test("after a gap on day two, use that day's timetable for independent estimates",async()=>{
+  const schedule={days:[{ids:["A"]},{ids:["B","C"]}]};
+  const departures=new Set();
+  const [plan]=await compute(points.slice(0,3),{...cfg,date:"2026-12-30",radius:0,schedule},{
+    road:async()=>null,
+    transit:async(a,b,departure)=>{
+      if(a.label==="A") return [];
+      departures.add(departure);
+      return departure.startsWith("2026-12-31")?[train]:[];
+    }
+  });
+  assert.deepEqual([...departures],["2026-12-31T00:05:00.000Z"]);
+  assert.equal(plan.gaps,1);
+  assert.equal(plan.legs[0].resumeDay,2);
+  assert.equal(plan.legs[1].arrival,null);
+  assert.equal(plan.legs[1].reference,true);
+  assert.equal(plan.legs[1].route,train);
+});
+
+const quote=(cost,minutes)=>({...train,cost,minutes});
+const prices=async(routes,settings={})=>compute(points.slice(0,2),{...cfg,...settings},{
+  road:async()=>null,transit:async()=>routes
+});
+
+test("price compares actual fares before duration, with unknown fares last",async()=>{
+  for(const fare of [0,999,1000,1590,150000]){
+    const [,fast,cheap]=await prices([quote(null,5),quote(fare,35),quote(fare,30),quote(fare+1,10)]);
+    assert.equal(fast.cost,null);
+    assert.equal(cheap.cost,fare);
+    assert.equal(cheap.legs[0].route.minutes,30);
+  }
+  const [,,unknown]=await prices([quote(null,35),quote(null,18)]);
+  assert.equal(unknown.cost,null);
+  assert.equal(unknown.legs[0].route.minutes,18);
+});
+
+test("price compares known totals across days and never treats a subtotal as the fare",async()=>{
+  const schedule={days:[{ids:["A"]},{ids:["B","C"]}]};
+  const plans=await compute(points.slice(0,3),{...cfg,radius:0,schedule},{
+    road:async()=>null,
+    transit:async a=>a.label==="A"?[quote(800,20)]:[quote(null,5),quote(790,30)]
+  });
+  const [,fast,cheap]=plans;
+  assert.equal(fast.cost,null);
+  assert.equal(fast.legs[0].route.cost,800);
+  assert.equal(cheap.days,2);
+  assert.equal(cheap.cost,1590);
+  assert.deepEqual(cheap.legs.slice(0,2).map(l=>l.route.cost),[800,790]);
+});
+
+test("price still favours complete, on-time itineraries",async()=>{
+  const [,,onTime]=await prices([quote(null,5),quote(0,35)],{finish:560});
+  assert.equal(onTime.cost,null);
+  assert.equal(onTime.late,0);
+  const [,,expensive]=await prices([quote(150000,5),quote(0,11)],{finish:560});
+  assert.equal(expensive.cost,150000);
+  assert.equal(expensive.late,0);
+  const [,,complete]=await compute(points.slice(0,3),{...cfg,radius:0,
+    schedule:{days:[{ids:["A","B","C"]}]}},{
+    road:async()=>null,
+    transit:async(a,b,departure)=>{
+      if(a.label==="A") return [quote(null,5),quote(0,35)];
+      return departure.endsWith("T00:15:00.000Z")?[quote(300,10)]:[];
+    }
+  });
+  assert.equal(complete.gaps,0);
+  assert.equal(complete.cost,null);
+  assert.equal(complete.legs[0].route.minutes,5);
+});
+
+test("long multi-day durations do not outweigh a one-yen fare difference",async()=>{
+  const stops=Array.from({length:13},(_,i)=>point("stop"+i,35.6+i*.01));
+  const schedule={days:stops.map(s=>({ids:[s.key]}))};
+  const [,fast,cheap]=await compute(stops,{...cfg,from:"stop0",radius:0,schedule,begin:300,finish:1300},{
+    road:async()=>null,
+    transit:async(a,b,t,sort)=>[sort==="price"?quote(0,900):quote(a.label==="stop0"?1:0,10)]
+  });
+  assert.equal(cheap.late,0);
+  assert.equal(fast.cost,1);
+  assert.equal(cheap.cost,0);
+  assert.ok(cheap.minutes-fast.minutes>10000);
+});
+
+test("price checks the overnight stop and the next day's separate deadline",async()=>{
+  const schedule={days:[{ids:["A","B"]},{ids:["C"]}]};
+  const [,,cheap]=await compute(points.slice(0,3),{...cfg,radius:0,schedule,finish:570},{
+    road:async()=>null,
+    transit:async()=>[quote(null,5),quote(200,20),quote(100,25)]
+  });
+  // B needs a visit before the overnight break. Day two starts directly
+  // from B, leaving an extra five minutes for the ride to C.
+  assert.equal(cheap.days,2);
+  assert.equal(cheap.late,0);
+  assert.deepEqual(cheap.legs.slice(0,2).map(l=>l.route.cost),[200,100]);
+});
+
+test("price can recover a known fare when a slower feeder misses the last trip",async()=>{
+  const calls=[];
+  const result=await compute(points.slice(0,3),{...cfg,radius:0,to:"C",preset:"price",limit:25},{
+    road:async()=>null,
+    transit:async(a,b,t,sort)=>{
+      calls.push([a.label,t,sort]);
+      if(a.label==="A") return [quote(100,40),quote(300,20),quote(null,10),{...quote(1,15),walk:26}];
+      return t<="2026-08-12T00:30:00.000Z"?[quote(500,15)]:[];
+    }
+  });
+  const [,fast,cheap]=result;
+  assert.equal(fast.cost,null);
+  assert.equal(cheap.cost,800);
+  assert.equal(cheap.gaps,0);
+  assert.equal(cheap.legs[1].arrival,565);
+  assert.equal(cheap.legs[2].arrival,585);
+  assert.deepEqual(cheap.path.map(s=>s.label),["A","B","C"]);
+  assert.ok(calls.some(([,t,s])=>s==="price" && t==="2026-08-12T00:30:00.000Z"));
+  assert.ok(calls.length<=10); // Four original two-leg trials, two retries at most.
+});
+
+test("price retries are bounded even with many feeders and an unreachable stop",async()=>{
+  const calls=[];
+  const [,,cheap]=await compute(points.slice(0,3),{...cfg,radius:0,to:"C",preset:"price"},{
+    road:async()=>null,transit:async(a,b,t,sort)=>{
+      if(a.label==="A") return Array.from({length:50},(_,i)=>quote(i,60-i));
+      calls.push([t,sort]);
+      return [];
+    }
+  });
+  assert.equal(cheap.gaps,1);
+  assert.equal(cheap.legs[1].gap,true);
+  assert.equal(cheap.cost,null);
+  assert.equal(calls.filter(([,s])=>s==="price").length,3);
+  assert.equal(calls.length,6);
+});
+
+test("a missed service after an overnight stop never changes yesterday's feeder",async()=>{
+  const schedule={days:[{ids:["A","B"]},{ids:["C"]}]};
+  const [,,cheap]=await compute(points.slice(0,3),{...cfg,radius:0,schedule},{
+    road:async()=>null,transit:async(a,b,t)=>{
+      if(a.label==="A") return [quote(100,40),quote(300,20)];
+      assert.equal(t,"2026-08-13T00:00:00.000Z");
+      return [];
+    }
+  });
+  assert.equal(cheap.gaps,1);
+  assert.equal(cheap.legs[1].resumeDay,2);
+});
+
+test("extended access reserves road time and never substitutes a straight crossing",async()=>{
+  const {longAccess}=require("../web/atlas-planner.js");
+  const origin=point("A",35.6),dest=point("B",35.9);
+  const info={origin:{nearest:{geo:[35.62,139.6],meters:2200}},
+    destination:{nearest:{geo:[35.9,139.6],meters:0}}};
+  const t="2026-12-30T09:00:00+09:00",signal=new AbortController().signal;
+  let queries=0;
+  const bus=async(a,b,at)=>{
+    queries++;
+    assert.equal(at,"2026-12-30T00:30:00.000Z");
+    return [{minutes:34,walk:3,steps:[{mode:"train"}],segments:[]}];
+  };
+  const street=async(a,b)=>({meters:2400,offsets:[0,0],path:[a,b]});
+  const run=(cfg,find=street)=>longAccess(origin,dest,t,info,bus,signal,cfg,find);
+  assert.deepEqual(await run({limit:30}),[]);
+  assert.deepEqual(await run({limit:45,singleWalk:25}),[]);
+  assert.deepEqual(await run({limit:45},async()=>null),[]);
+  assert.equal(queries,0);
+  const [r]=await run({limit:45});
+  assert.equal(r.walk,33);
+  assert.equal(r.minutes,64);
+  assert.equal(r.steps[0].mode,"walk");
+  assert.equal(queries,1);
+});

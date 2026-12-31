@@ -6,7 +6,7 @@ const project=([lat,lng],n)=>[(lng+180)/360*n,
   (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*n/2];
 const unproject=([x,y],n)=>[Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI,x/n*360-180];
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-const allowed=new Set("footway steps sidewalk crossing pedestrian living_street path residential unclassified service tertiary secondary primary tertiary_link secondary_link primary_link".split(" "));
+const allowed=new Set("track footway steps sidewalk crossing pedestrian living_street path residential unclassified service tertiary secondary primary tertiary_link secondary_link primary_link".split(" "));
 // Cache complete decoded tile payloads, never HTTP 206 responses. A new
 // archive ETag automatically invalidates old geometry at the same coordinates.
 const cacheReady=self.caches?.open("atlas-streets-v1").catch(()=>null);
@@ -26,43 +26,58 @@ async function readTile(z,x,y){
   }).catch(()=>{});
   return tile;
 }
-async function read(z,x,y) {
+const motor=new Set("living_street residential unclassified service tertiary secondary primary tertiary_link secondary_link primary_link trunk trunk_link".split(" "));
+async function read(z,x,y,drive) {
   const tile=await readTile(z,x,y);
   const layer=tile && atlasVector.decode(tile.data), edges=[];
   if(!layer) return edges;
   for(let i=0;i<layer.length;i++){
     const f=layer.feature(i), p=f.properties, type=p.kind_detail;
-    if(f.type!==2 || !allowed.has(type) || ["no","private"].includes(p.access) || p.foot==="no") continue;
+    if(f.type!==2 || ["no","private"].includes(p.access)) continue;
+    if(drive ? (!motor.has(type) || ["no","private"].includes(p.motor_vehicle) || p.motorcar==="no")
+             : (!allowed.has(type) || ["no","private"].includes(p.foot))) continue;
     const weight=/primary|secondary/.test(type)?1.35:type==="steps"?1.45:type==="service"?1.2:1;
+    const direction=drive?String(p.oneway):"";
+    const oneWay=direction==="-1"?-1:["yes","true","1"].includes(direction)?1:0;
     for(const line of f.loadGeometry()){
       let prev;
       for(const pt of line){
         const pos=[x*extent+Math.round(pt.x*extent/f.extent),y*extent+Math.round(pt.y*extent/f.extent)];
-        if(prev && dist(prev,pos)>0) edges.push([prev,pos,weight,!p.is_bridge && !p.is_tunnel && !p.layer]);
+        if(prev && dist(prev,pos)>0) edges.push([prev,pos,weight,!p.is_bridge && !p.is_tunnel && !p.layer,oneWay]);
         prev=pos;
       }
     }
   }
   return edges;
 }
-function tile(z,x,y) {
-  const k=[z,x,y].join("/");
+function tile(z,x,y,drive) {
+  const k=[z,x,y,drive].join("/");
   if(!tiles.has(k)){
     if(tiles.size>=48) tiles.delete(tiles.keys().next().value);
-    tiles.set(k,read(z,x,y).catch(e=>{tiles.delete(k);throw e;}));
+    tiles.set(k,read(z,x,y,drive).catch(e=>{tiles.delete(k);throw e;}));
   }
   return tiles.get(k);
 }
-async function walk(origin,destination) {
+async function walk(origin,destination,drive=false,diagnostic={}) {
   const z=(await archive.getHeader()).maxZoom,n=extent*2**z;
   const a=project(origin,n),b=project(destination,n), scale=40075017*Math.cos(origin[0]*Math.PI/180)/n;
   const d=dist(a,b)*scale;
-  if(!Number.isFinite(d) || d>10000 || d<2) return null;
+  const fail=failure=>{diagnostic.failure=failure;return null;};
+  if(!Number.isFinite(d) || d>10000 || d<2) return fail("distance");
   const pad=Math.min(600,180+d*.12)/scale;
+  const first=await search(a,b,z,n,scale,d,drive,pad,24,fail);
+  // Mountain switchbacks may leave the first tile rectangle. Retry only
+  // when more roads can help, never relax the endpoint snapping radius.
+  if(first || drive || !["disconnected","tilelimit"].includes(diagnostic.failure))return first;
+  delete diagnostic.failure;
+  return search(a,b,z,n,scale,d,drive,1400/scale,64,fail);
+}
+
+async function search(a,b,z,n,scale,d,drive,pad,maxTiles,fail){
   const jobs=[];
   for(let x=Math.floor((Math.min(a[0],b[0])-pad)/extent);x<=Math.floor((Math.max(a[0],b[0])+pad)/extent);x++){
     for(let y=Math.floor((Math.min(a[1],b[1])-pad)/extent);y<=Math.floor((Math.max(a[1],b[1])+pad)/extent);y++){
-      if(jobs.length>=24) return null;
+      if(jobs.length>=maxTiles) return fail("tilelimit");
       jobs.push([x,y]);
     }
   }
@@ -75,18 +90,20 @@ async function walk(origin,destination) {
   // Tiles simplify away junction vertices. Split intersecting ground-level
   // segments, but never infer an intersection at a bridge or tunnel.
   const cells=new Map(),start={pos:a,cost:Infinity,links:[]},end={pos:b,cost:Infinity,links:[]};
-  function join(u,v,cost) {
+  function join(u,v,cost,oneWay=0) {
     if(u===v) return;
-    u.links.push([v,cost]); v.links.push([u,cost]);
+    if(oneWay>=0)u.links.push([v,cost]);
+    if(oneWay<=0)v.links.push([u,cost]);
   }
   const anchors=[start,end].map(v=>({v,choices:[],best:65/scale}));
   const streets=[];
   for(let i=0;i<jobs.length;i+=4){
-    for(const edges of await Promise.all(jobs.slice(i,i+4).map(([x,y])=>tile(z,x,y)))){
-      for(const [p,q,w,ground] of edges){
+    for(const edges of await Promise.all(jobs.slice(i,i+4).map(([x,y])=>tile(z,x,y,drive)))){
+      if(maxTiles>24 && streets.length+edges.length>90000)return fail("complexity");
+      for(const [p,q,w,ground,oneWay] of edges){
         const dx=q[0]-p[0],dy=q[1]-p[1],len=dist(p,q);
         const points=[[0,node(p)],[1,node(q)]];
-        streets.push({points,w});
+        streets.push({points,w,oneWay});
         if(ground) {
           const current={p,dx,dy,points},seen=new Set();
           for(let x=Math.floor(Math.min(p[0],q[0])/180);x<=Math.floor(Math.max(p[0],q[0])/180);x++){
@@ -128,13 +145,13 @@ async function walk(origin,destination) {
       points.push([t,snap]);
       join(v,snap,off*3);
     }
-    if(!v.links.length) return null;
+    if(!v.links.length) return fail(v===start?"start":"end");
   }
-  for(const {points,w} of streets){
+  for(const {points,w,oneWay} of streets){
     points.sort((a,b)=>a[0]-b[0]);
     for(let i=1;i<points.length;i++){
       const a=points[i-1][1],b=points[i][1];
-      join(a,b,dist(a.pos,b.pos)*w);
+      join(a,b,dist(a.pos,b.pos)*w,oneWay);
     }
   }
   const heap=[];
@@ -170,16 +187,16 @@ async function walk(origin,destination) {
         if(cur.prev) length+=dist(cur.pos,cur.prev.pos);
       }
       const meters=Math.round(length*scale);
-      if(path.length<4) return null;
+      if(path.length<4) return fail("snap");
       path.pop();path.shift();
-      if(meters>d*4+300) return null;
+      if(meters>d*4+300) return fail("detour");
       return {meters,path:path.reverse(),offsets:[a,b].map((pt,i)=>Math.round(dist(pt,project(path[i?path.length-1:0],n))*scale))};
     }
     for(const [next,len] of v.links) push(next,cost+len,v);
   }
-  return null;
+  return fail("disconnected");
 }
-self.onmessage=async({data:{id,a,b}})=>{
-  try { self.postMessage({id,result:await walk(a,b)}); }
+self.onmessage=async({data:{id,a,b,drive}})=>{
+  try { const diagnostic={}; self.postMessage({id,result:await walk(a,b,drive,diagnostic),diagnostic}); }
   catch { self.postMessage({id,result:null,unavailable:true}); }
 };

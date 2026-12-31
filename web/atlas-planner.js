@@ -9,6 +9,10 @@ const planner = (() => {
 
   // Conservative coverage windows for the islands with curated links.
   function island({geo:[lat,lon]}) {
+    if(lat>34.66 && lat<34.81 && lon>139.33 && lon<139.46)return "伊豆大岛";
+    if(lat>35.03 && lat<35.055 && lon>139.15 && lon<139.19)return "初岛";
+    if(lat>35.028 && lat<35.039 && lon>138.883 && lon<138.8915)return "淡岛";
+    if(lat>34.02 && lat<34.14 && lon>139.46 && lon<139.59)return "三宅岛";
     if(lat>=24.31 && lat<=24.35 && lon>=124.07 && lon<=124.105) return "竹富岛";
     if(lat>=45.05 && lat<=45.28 && lon>=141.10 && lon<=141.36) return "利尻岛";
     if(lat>=45.24 && lat<=45.48 && lon>=140.93 && lon<=141.08) return "礼文岛";
@@ -22,6 +26,11 @@ const planner = (() => {
   }
   const bySea=(a,b)=>island(a)!==island(b);
   const lighthouse=p=>distance(p,{geo:[34.43362,134.06072]})<120;
+  // Match the Seto ferry access estimate in atlas-kanto.js only when
+  // neither provider could supply a street path for this particular walk.
+  const ogiPort=p=>distance(p,{geo:[34.42199,134.05414]})<120;
+  const ogiWalk=(a,b)=>(ogiPort(a) && lighthouse(b)) || (ogiPort(b) && lighthouse(a));
+  const ogiMinutes=40;
   function districts(stops) {
     const regions=[];
     for(const stop of stops) {
@@ -98,10 +107,18 @@ const planner = (() => {
     const fare = r.cost ?? 0;
     switch (preset) {
       case "time": return r.minutes;
-      case "price": return r.cost==null ? 1e7+r.minutes : fare*10000+r.minutes;
       case "transfer": return r.minutes + r.walk*3 + r.changes*24;
       default: return r.minutes + (r.cost==null?8:0) + fare/28 + r.walk*.4 + r.changes*7;
     }
+  }
+
+  // Unknown totals cannot be compared with yen. Keep real zero fares and
+  // use duration to break ties, including when neither total is known.
+  function compareRoutes(a,b,preset) {
+    if(preset!=="price") return score(a,preset)-score(b,preset);
+    if(a.cost==null || b.cost==null)
+      return Number(a.cost==null)-Number(b.cost==null) || a.minutes-b.minutes;
+    return a.cost-b.cost || a.minutes-b.minutes;
   }
 
   async function compute(points, cfg, provider, progress=()=>{}) {
@@ -144,6 +161,18 @@ const planner = (() => {
     // overnight break. A gateway is a planning waypoint, never a saved scene.
     if(cfg.multiDay && cfg.transit && !cfg.fixedPath) {
       const port={id:-2,geo:[34.35186,134.04977],items:[],label:"高松港 · 换乘",gateway:true};
+      // Test a night near the mainland airport without removing direct options.
+      const naru={geo:[32.82252,128.93899]};
+      const airport={id:-3,geo:[33.59737,130.44797],items:[],label:"福冈机场附近 · 过夜",gateway:true,overnight:true};
+      if(cfg.air && stops.some(s=>distance(s,naru)<3500)) {
+        for(const trial of trials.slice()) {
+          const path=trial.path.flatMap((s,i,list)=>{
+            const next=list[i+1];
+            return next && distance(next,naru)<3500 && distance(s,airport)>80000 ? [s,airport] : [s];
+          });
+          if(path.length>trial.path.length) trials.push({...trial,path});
+        }
+      }
       for(const trial of trials) {
         trial.path=trial.path.flatMap((s,i,path)=>{
           const next=path[i+1];
@@ -163,7 +192,7 @@ const planner = (() => {
       const a=path[i-1], b=path[i], key=a.id+"/"+b.id;
       if (!roads.has(key)) { roads.set(key,null); edges.push({a,b,key}); }
     }
-    let finished=0;
+    let finished=0, hasUnknownFare=false;
     async function worker() {
       while (edges.length) {
         const {a,b,key}=edges.shift();
@@ -172,7 +201,12 @@ const planner = (() => {
       }
     }
     await Promise.all([worker(),worker(),worker()]);
-    for (const {preset,path} of trials) {
+    // Append at most two repairs after all original trials. A cached prefix
+    // and at most four downstream legs bound new timetable queries to eight.
+    let repairs=0;
+    for (const {preset,path,retry} of trials) {
+      const canRepair=preset==="price" && cfg.transit && !cfg.multiDay && !retry;
+      let faster=[];
       const plan = {path,preset,legs:[],minutes:0,cost:0,walk:0,changes:0,gaps:0,excess:0,approx:0};
       let t=cfg.begin, reference=cfg.begin, day=0;
       for (let i=0;i<path.length;i++) {
@@ -185,20 +219,34 @@ const planner = (() => {
         if (!b) break;
         const key=a.id+"/"+b.id, road=roads.get(key);
         const manual=cfg.custom?.get(key);
+        const nextVisit=b.items.length && b!==start ? cfg.stay : 0;
         async function compare(at) {
           const choices=manual?[{mode:"manual",cost:null,walk:0,changes:0,minutes:manual,path:[]}]:road ? [road] : [];
           if (!manual && cfg.transit && (!road || road.minutes>Math.min(5,cfg.limit))) {
             const sort=preset==="balanced"?"ekispert":preset;
-            const token=key+"/"+at+"/"+sort;
+            const token=key+"/"+at+"/"+(provider.sharedTransit?"shared":sort);
             if (!transit.has(token)) {
               progress(i+1,path.length-1,names[preset]);
               transit.set(token,await provider.transit(a,b,stamp(cfg.date,at),sort));
             }
+            leg.diagnostic=transit.get(token).diagnostic;
             choices.push(...transit.get(token));
           }
-          const valid=choices.filter(r=>r.walk<=cfg.limit);
+          const valid=choices.filter(r=>r.walk<=cfg.limit && (!cfg.singleWalk ||
+            (r.mode==="walk"?r.walk<=cfg.singleWalk:(r.steps||[]).every(s=>s.mode!=="walk" || elapsed(s)<=cfg.singleWalk))));
           const options=(valid.length || cfg.transit || cfg.expanded) ? valid : choices;
-          options.sort((x,y)=>score(x,preset)-score(y,preset));
+          if(options.some(r=>r.mode==="transit" && r.cost==null)) hasUnknownFare=true;
+          // At a fixed day's last stop we know the exact deadline. Keep an
+          // on-time priced route even if the cheapest option would be late.
+          if(preset==="price" && !cfg.multiDay && !plan.gaps && (b.overnight || i===path.length-2)) {
+            const remaining=day*1440+cfg.finish-at-nextVisit;
+            const late=r=>Math.max(0,r.minutes-remaining);
+            options.sort((x,y)=>late(x)-late(y) || compareRoutes(x,y,preset));
+          } else options.sort((x,y)=>compareRoutes(x,y,preset));
+          if(retry?.index===i) {
+            const index=options.indexOf(retry.route);
+            if(index>0) options.unshift(...options.splice(index,1));
+          }
           return {choices,options,r:options[0]};
         }
         if(a.overnight){
@@ -207,7 +255,15 @@ const planner = (() => {
           leg.resumeDay=day+1;
         }
         let {choices,options,r}=await compare(reference);
-        const nextVisit=b.items.length && b!==start ? cfg.stay : 0;
+        // After a gap the arrival clock is unknown. A late estimate from a
+        // previous independent leg must not rule out a daytime connection.
+        if(!r && plan.gaps && cfg.transit && !cfg.schedule && reference>day*1440+cfg.finish) {
+          const independent=await compare(day*1440+cfg.begin);
+          if(independent.r) {
+            reference=day*1440+cfg.begin;
+            ({choices,options,r}=independent);
+          }
+        }
         if(!cfg.schedule && cfg.multiDay && day<30 && !plan.gaps && reference>day*1440+cfg.begin &&
           (!r || reference+r.minutes+nextVisit>day*1440+cfg.finish)) {
           const tomorrow=(day+1)*1440+cfg.begin;
@@ -219,22 +275,46 @@ const planner = (() => {
             ({choices,options,r}=later);
           }
         }
+        if(canRepair && !plan.gaps && repairs<2 && path.length-1-i<=4) {
+          // Only reconsider the immediately preceding leg on this same day.
+          // Try the cheapest faster option, then the fastest if distinct.
+          if(!a.overnight && faster.length && (!r || reference+r.minutes+nextVisit>day*1440+cfg.finish)) {
+            const fastest=faster.reduce((x,y)=>y.minutes<x.minutes?y:x);
+            for(const route of new Set([faster[0],fastest])) {
+              trials.push({preset,path,retry:{index:i-1,route}});
+              if(++repairs===2) break;
+            }
+          }
+        }
+        if(canRepair && r && repairs<2) faster=options.filter(v=>v.minutes<r.minutes);
         if (!r && choices.length) plan.excess++;
         if (!r) {
-          leg.reason=(lighthouse(a)||lighthouse(b)) && cfg.limit<40 && !cfg.islandBike?
-            "男木港至灯塔单程步行约 40 分钟。可提高步行上限，或在设置中允许租车。":
+          const ferryWalk=bySea(a,b) && (lighthouse(a)||lighthouse(b)) && !cfg.islandBike;
+          leg.reason=cfg.singleWalk && choices.length?"请核对单次连续步行及每段累计步行上限":
+            leg.diagnostic?.season ? leg.diagnostic.season :
+            (road?.source==="ogijima" || ferryWalk) && cfg.limit<ogiMinutes?
+            "男木港至灯塔单程步行约 "+ogiMinutes+" 分钟。可提高步行上限"+
+              (cfg.transit && cfg.estimates && !cfg.islandBike?"，或在设置中允许租车。":"。"):
+            [island(a),island(b)].includes("三宅岛") && bySea(a,b) ?
+              (cfg.air?"未找到可衔接的三宅岛航班，请检查当日班次或尝试分天":"请启用国内航班或自行安排三宅岛交通"):
+            bySea(a,b) && leg.diagnostic?.missedBoat ? leg.diagnostic.missedBoat+"，可尝试分天" :
+            bySea(a,b) && leg.diagnostic?.port ? leg.diagnostic.port+" · "+(leg.diagnostic.portHint||"请核对岛内接驳和船班") :
             bySea(a,b)?"未找到可衔接的船班，请检查末班船、登船余量与岛内接驳。":
-            choices.length?"步行超过 "+cfg.limit+" 分钟，未找到上限内的换乘方案":"当前数据和时段未找到可用路线";
-          reference=cfg.begin;
+            gapReason(leg.diagnostic,cfg.limit,reference) || (choices.length?"步行超过 "+cfg.limit+" 分钟，未找到上限内的换乘方案":"当前数据和时段未找到可用路线");
+          reference=day*1440+cfg.begin;
           plan.gaps++; leg.gap=true; plan.cost=null; continue; }
         leg.reference=plan.gaps>0;
         leg.route=r;
+        leg.confirm=!!(r.taxiBudget || r.longAccess || r.walk>(cfg.originalLimit??cfg.limit) ||
+          r.steps?.some(s=>["ferry","air","coach","ropeway","bike"].includes(s.mode) || s.checkUrl));
         if (cfg.transit) {
           const distinct=new Map();
           for (const other of options) {
             const key=(other.steps||[]).filter(s=>s.mode!=="walk").map(s=>s.name).join(" → ")||modeName[other.mode];
             if (!distinct.has(key)) distinct.set(key,other);
           }
+          leg.remaining=day*1440+cfg.finish-reference-nextVisit;
+          leg.walkExcluded=choices.length>options.length;
           leg.alternatives=[...distinct].filter(([,v])=>v!==r).slice(0,3);
         }
         if (r.estimated || r.street) plan.estimated=true;
@@ -246,6 +326,9 @@ const planner = (() => {
         plan.changes+=r.changes;
       }
       plan.minutes=t-cfg.begin;
+      // A stop with neither an inbound nor an outbound route is stranded.
+      // Avoid rewarding an adjacent swap just because two long legs cost zero.
+      plan.stranded=plan.legs.filter((leg,i)=>leg.gap && plan.legs[i-1]?.gap).length;
       plan.days=day+1;
       plan.late=Math.max(plan.late||0,reference-day*1440-cfg.finish);
       candidates.push(plan);
@@ -255,10 +338,10 @@ const planner = (() => {
     return Object.keys(names).map(preset=>{
       // Offline walking is deliberately estimated. It must remain eligible
       // for the money-saving preset when compared with scheduled transport.
-      const rank=p=>p.gaps*1e15+p.excess*1e13+p.late*1e9+
-        (cfg.online && !cfg.transit ? p.approx*1e8 : 0)+score(p,preset);
-      const best=candidates.reduce((a,b)=>rank(b)<rank(a)?b:a);
-      return {...best,preset};
+      const comparePlans=(a,b)=>a.gaps-b.gaps || a.stranded-b.stranded || a.excess-b.excess || a.late-b.late ||
+        (cfg.online && !cfg.transit && a.approx-b.approx) || compareRoutes(a,b,preset);
+      const best=candidates.reduce((a,b)=>comparePlans(b,a)<0?b:a);
+      return {...best,preset,hasUnknownFare};
     });
   }
 
@@ -276,7 +359,7 @@ const planner = (() => {
       pending.set(task.id,task);
       try{
         if(!walker){
-          walker=new Worker("/atlas-japan/atlas-walk.js?v=2");
+          walker=new Worker("/atlas-japan/atlas-walk.js?v=4");
           walker.onerror=workerFailed;
           walker.onmessageerror=workerFailed;
           walker.onmessage=({data})=>{
@@ -284,12 +367,13 @@ const planner = (() => {
             if(!task)return;
             clearTimeout(task.timer);
             pending.delete(data.id);
+            Object.assign(task.detail,data.diagnostic);
             task.resolve(data.result||null);
             pump();
           };
         }
         task.timer=setTimeout(workerFailed,10000);
-        walker.postMessage({id:task.id,a:task.a,b:task.b});
+        walker.postMessage({id:task.id,a:task.a,b:task.b,drive:task.drive});
       }catch{workerFailed();return;}
     }
     if(!pending.size && walker)idle=setTimeout(()=>{walker.terminate();walker=null;},45000);
@@ -301,13 +385,17 @@ const planner = (() => {
     pending.clear();
     for(const task of waiting.splice(0))task.resolve(null);
   }
-  function street(a,b,signal){
+  function street(a,b,signal,drive=false,detail){
+    const read=entry=>detail?entry.promise.then(value=>{
+      Object.assign(detail,entry.detail);
+      return value;
+    }):entry.promise;
     if(typeof Worker==="undefined" || distance({geo:a},{geo:b})>10000)return Promise.resolve(null);
-    const key=[...a,...b].join(",");
+    const key=[drive,...a,...b].join(",");
     const cached=streets.get(key);
-    if(cached && !cached.signal?.aborted)return cached.promise;
-    const entry={signal};
-    entry.promise=new Promise(resolve=>waiting.push({id:++serial,a,b,signal,resolve})).then(value=>{
+    if(cached && !cached.signal?.aborted)return read(cached);
+    const entry={signal,detail:{}};
+    entry.promise=new Promise(resolve=>waiting.push({id:++serial,a,b,drive,signal,detail:entry.detail,resolve})).then(value=>{
       entry.signal=null;
       if(!value && streets.get(key)===entry)streets.delete(key);
       return value;
@@ -315,7 +403,7 @@ const planner = (() => {
     if(streets.size>=256)streets.delete(streets.keys().next().value);
     streets.set(key,entry);
     pump();
-    return entry.promise;
+    return read(entry);
   }
 
   // Only transfer geometry is cosmetic. Direct walks still determine order,
@@ -354,10 +442,142 @@ const planner = (() => {
     });
   }
 
+  // Estimate only short, road-connected access. Never convert a straight line to a taxi ride.
+  async function taxiLink(a,b,departure,diagnostic,bus,signal) {
+    const ms=Date.parse(departure);
+    const clock=t=>new Date(ms+t*60000).toISOString();
+    const taxi=async(from,to)=>{
+      if(bySea(from,to) || distance(from,to)>10000 || distance(from,to)<350)return null;
+      const road=await street(from.geo,to.geo,signal,true);
+      signal.throwIfAborted();
+      if(!road || road.meters>10000 || road.offsets.some(d=>d>65))return null;
+      const ride=Math.ceil(road.meters/400),minutes=ride+5;
+      const fare=500+Math.ceil(Math.max(0,road.meters-1000)/250)*100;
+      return {minutes,fare,segment:{mode:"taxi",path:road.path,estimated:true},
+        step:t=>({mode:"taxi",estimated:true,name:"出租车接驳 · 预算约 ¥"+fare,wait:5,
+          origin:from.label||from.name,destination:to.label||to.name,
+          start:clock(t+5),end:clock(t+minutes)})};
+    };
+    const direct=await taxi(a,b);
+    if(direct)return [{mode:"transit",estimated:true,minutes:direct.minutes,walk:0,changes:0,
+      cost:null,taxiBudget:direct.fare,feedsUsed:[],steps:[direct.step(0)],segments:[direct.segment],path:direct.segment.path}];
+    if(!diagnostic?.origin)return [];
+    const candidates=[];
+    for(const [side,first] of [[diagnostic.origin,true],[diagnostic.destination,false]]) {
+      const seen=new Set();
+      for(const stop of [side.nearest,side.rail]) {
+        if(!stop || stop.meters<500 || stop.meters>10000 || seen.has(stop.geo.join()))continue;
+        seen.add(stop.geo.join());
+        candidates.push([stop,first,side.nearest?.meters||0]);
+      }
+    }
+    // Start at the less accessible endpoint. A nearer bus may work where a
+    // mountain, river or station forecourt prevents driving to the railway.
+    candidates.sort((x,y)=>y[2]-x[2] || x[0].meters-y[0].meters);
+    for(const [stop,first] of candidates) {
+      const link=first?await taxi(a,stop):await taxi(stop,b);
+      if(!link)continue;
+      const rides=first?await bus(stop,b,clock(link.minutes)):await bus(a,stop,departure);
+      if(!rides.length)continue;
+      return rides.map(r=>{
+        const step=link.step(first?0:r.minutes);
+        const segments=first?[link.segment,...r.segments]:[...r.segments,link.segment];
+        return {...r,estimated:true,minutes:r.minutes+link.minutes,changes:r.changes+1,
+          cost:null,taxiBudget:link.fare,steps:first?[step,...r.steps]:[...r.steps,step],
+          segments,path:segments.flatMap(s=>s.path)};
+      });
+    }
+    return [];
+  }
+
+  // Only extend the normal 1.6 km station radius on a verified street path.
+  // Reserve the walk before choosing a departure, and charge it exactly once.
+  async function longAccess(a,b,departure,info,bus,signal,cfg,findStreet=street,notes={}) {
+    if(!info?.origin || !info.destination || info.season || cfg.limit<45)return [];
+    const cap=Math.min(cfg.limit,cfg.singleWalk||60,60);
+    const clock=t=>new Date(Date.parse(departure)+60000*t).toISOString();
+    const ends=[];
+    let total=0;
+    for(const [point,side,first] of [[a,info.origin,true],[b,info.destination,false]]) {
+      const station=side.nearest;
+      if(!station)return [];
+      const label=(first?"起点":"终点")+"与「"+station.name+"」之间";
+      if(station.meters>cap*80){
+        notes.access=label+"直线距离已达 "+station.meters+" 米，超过 "+cap+" 分钟步行范围";
+        return [];
+      }
+      if(station.meters<=1600){ends.push({stop:point,minutes:0});continue;}
+      if(bySea(point,station))return [];
+      const [from,to]=first?[point,station]:[station,point];
+      const detail={};
+      const path=await findStreet(from.geo,to.geo,signal,false,detail);
+      signal.throwIfAborted();
+      if(!path || path.offsets.some(d=>d>65)){
+        const why={start:"步行起点附近未匹配到道路",end:"步行终点附近未匹配到道路",
+          tilelimit:"超出路网搜索范围",complexity:"路网过密，达到搜索上限",
+          disconnected:"当前步行路网未连通",detour:"沿路绕行距离过长",snap:"未能匹配有效路段"};
+        notes.access=label+"，"+(why[detail.failure]||"未能验证步行路线");
+        return [];
+      }
+      const minutes=Math.ceil(path.meters/80);
+      total+=minutes;
+      if(minutes>cap || total>cfg.limit){
+        notes.access=minutes>cap?label+"沿路约 "+path.meters+" 米，步行约 "+minutes+" 分钟，超过 "+cap+" 分钟上限":
+          "两端沿路接驳合计约 "+total+" 分钟，超过 "+cfg.limit+" 分钟上限";
+        return [];
+      }
+      ends.push({stop:station,minutes,path,from,to});
+    }
+    if(!total)return [];
+    const [start,end]=ends;
+    const routes=await bus(start.stop,end.stop,clock(start.minutes));
+    const answers=[];
+    for(const r of routes) {
+      if(r.walk+total>cfg.limit || !r.steps?.length || !r.segments)continue;
+      const steps=r.steps.slice(),segments=r.segments.slice();
+      for(const item of ends) {
+        if(!item.minutes)continue;
+        const first=item===start, at=first?0:start.minutes+r.minutes;
+        const insert=first?"unshift":"push";
+        steps[insert]({mode:"walk",name:"沿街接驳",origin:item.from.label||item.from.name,
+          destination:item.to.label||item.to.name,start:clock(at),end:clock(at+item.minutes)});
+        segments[insert]({mode:"walk",path:item.path.path});
+      }
+      let continuous=0;
+      if(steps.some(s=>(continuous=s.mode==="walk"?continuous+elapsed(s):0)>cap))continue;
+      answers.push({...r,steps,segments,longAccess:true,estimated:true,walk:r.walk+total,
+        minutes:r.minutes+total,path:segments.flatMap(s=>s.path)});
+    }
+    if(!answers.length)notes.access="沿路接驳约 "+total+" 分钟，"+
+      (routes.length?"加上换乘步行后未找到符合限制的方案":"未查到可衔接的交通线路");
+    return answers;
+  }
+
+  function gapReason(info,limit,at) {
+    if(info?.unavailable)return "交通计算暂不可用，请稍后重试";
+    if(info?.coverage)return "所选地区或日期超出已加载的交通数据范围";
+    if(info?.access)return info.access;
+    if(!info?.origin)return "";
+    for(const [label,side] of [["起点",info.origin],["终点",info.destination]]) {
+      const n=side.nearest;
+      if(!n)return label+"附近 10 公里内未找到已收录站点";
+      if(n.meters>1600 || n.minutes>limit)
+        return label+"距最近站「"+n.name+"」直线约 "+n.meters+" 米。"+
+          (n.meters>1600?(limit<45 && n.meters<=4800?"可放宽至 45 或 60 分钟尝试沿街接驳，或选择出租车":"未找到可行接驳，可尝试出租车"):"超过步行上限，可尝试放宽限制");
+    }
+    if(info.origin.nearest.minutes+info.destination.nearest.minutes>limit)
+      return "两端接驳合计至少需步行约 "+(info.origin.nearest.minutes+info.destination.nearest.minutes)+" 分钟，可尝试放宽限制";
+    if(at%1440>=21*60 || at%1440<5*60)return "当前出发时段未查到衔接班次，可尝试分天";
+    if(info.searchLimit)return "已达到路网搜索上限，可尝试在中途枢纽拆分行程";
+    if(info.maxRides)return "已搜索到 "+info.maxRides+" 次乘车，仍未找到合适路线，可在中途枢纽分段规划";
+    return "两端附近均有站点，当前条件下未查到可衔接的线路";
+  }
+
   function providers(signal,warnings,settings) {
     let streetCalls=0, calls=0, tickets=0, disabled=false, noTransit=false;
     const bus=settings?.regions?.length ? hybridBus.router(settings,signal,warnings) : null;
     return {
+      sharedTransit:!!settings && !settings.commercial,
       async road(a,b,cfg) {
         signal.throwIfAborted();
         const d=distance(a,b);
@@ -393,12 +613,24 @@ const planner = (() => {
             return {...result,street:true,mode:"walk",minutes:walk,cost:0,walk,changes:0};
           }
         }
+        if (ogiWalk(a,b)) return {mode:"walk",source:"ogijima",minutes:ogiMinutes,
+          walk:ogiMinutes,path:[],cost:0,changes:0,approx:true};
         const meters=Math.round(d*1.25), walk=Math.ceil(meters/80);
         return {mode:"walk",minutes:walk,meters,path:[],cost:0,walk,changes:0,approx:true};
       },
       async transit(a,b,departure,sort) {
         signal.throwIfAborted();
-        const local=bus ? await bus(a,b,departure) : [];
+        let local=bus ? await bus(a,b,departure) : [];
+        if(bus && !local.length && settings.limit>=45 && settings.estimates) {
+          const notes={};
+          const linked=await longAccess(a,b,departure,local.diagnostic,bus,signal,settings,street,notes);
+          if(linked.length)local=linked;
+          else if(notes.access)local=Object.assign([],{diagnostic:{...local.diagnostic,...notes}});
+        }
+        if(settings?.taxi && !local.diagnostic?.season && bus && !local.length && !local.diagnostic?.unavailable) {
+          const rides=await taxiLink(a,b,departure,local.diagnostic,bus,signal);
+          if(rides.length)local=rides;
+        }
         if (noTransit || (settings && (!settings.commercial || settings.engine==="local"))) return local;
         if (tickets++>=40) { warnings.add("本次公交查询已达 40 次"); return local; }
         try {
@@ -479,7 +711,7 @@ const planner = (() => {
     const source=trip(), signature=source.ids.join(",");
     const catalog=await hybridBus.catalog();
     const cfg={from:pts[0].key,to:"",date:"2026-12-28",begin,finish:1200,
-      preset:"time",radius:35,stay:5,limit:25,vehicle:"WALKING",online:false,
+      preset:"time",radius:35,stay:5,limit:60,vehicle:"WALKING",online:false,
       transit:id!=="walk",commercial:false,regions:catalog.regions.filter(r=>r.id===region),server:catalog.server,
       engine:"auto",air:id==="flight",coach:id==="flight",demo:title,multiDay:id==="islands",islandBike:id==="seto" || id==="islands",expanded:id==="tokyo",estimates:id==="tokyo" || id==="kanto" || region==="japan"};
     const warnings=new Set(), controller=new AbortController();
@@ -616,8 +848,9 @@ const planner = (() => {
         <label>交通方式<select name="vehicle"><option value="WALKING">步行</option>${localJapan?"":'<option value="BICYCLING">全程骑行</option><option value="DRIVING">全程自驾</option>'}</select></label>
         <label>合并附近场景<select name="radius"><option value="35">35 米内</option><option value="70">70 米内</option><option value="0">不合并</option></select></label>
         <label>每站停留（分钟）<input name="stay" required type="number" min="0" max="240" value="5"></label>
-        <label>步行上限（分钟 / 段）<input name="limit" required type="number" min="1" max="300" value="25"></label>
+        <label>每段累计步行（分钟）<input name="limit" required type="number" min="1" max="300" value="60"></label>
       </div>
+      <label>单次连续步行上限（分钟）<input name="singleWalk" type="number" min="1" max="300" placeholder="默认同每段累计上限"></label>
       <label class="rp-toggle"><input name="transit" type="checkbox" disabled> 公共交通 <small id="rpService">检查中…</small></label>
       <div id="rpEngine" hidden>
         <label class="rp-toggle" id="rpEstimate"><input name="estimates" type="checkbox" checked> 纳入日本全国铁路、巴士及部分渡轮估算</label>
@@ -626,8 +859,9 @@ const planner = (() => {
           <label class="rp-toggle"><input name="coach" type="checkbox" checked> 高速巴士</label>
           <small>仅比较已收录区间的日间估算，不保证当日有班次。机票与巴士票价待查。</small>
         </div>
+        <label class="rp-toggle"><input name="taxi" type="checkbox"> 无公交方案时尝试出租车接驳（10 公里内）</label>
         <label class="rp-toggle" id="rpBike" hidden><input name="islandBike" type="checkbox"> 允许男木岛租用电动自行车（需自行确认借还）</label>
-        <small id="rpEstimateNote">铁路参考 2025 年路网，巴士参考 2022 年资料。方向、停站、耗时及换乘均需核实，未知票价不计入比较。</small>
+        <small id="rpEstimateNote">铁路参考 2025 年路网，巴士参考 2022 年资料。方向、停站、耗时及换乘均需核实，票价不全时无法确认最低成本。</small>
       </div>
       <details class="rp-advanced"><summary>出行时段与高级设置${glyph("down")}</summary>
       <small>按日本时间筛选班次，默认使用今天的白天时段。</small>
@@ -665,6 +899,7 @@ const planner = (() => {
           regions=regions.filter(r=>r.id==="tokyo" || r.id==="kanto" || r.id==="japan");
         $("rpEstimate").hidden=!guide;
         $("rpEstimateNote").hidden=!guide || !f.estimates.checked;
+        f.taxi.closest("label").hidden=!guide || !f.estimates.checked;
         f.estimates.disabled=!guide;
         $("rpLong").hidden=!regions.some(r=>r.id==="japan") || !f.estimates.checked ||
           !locations.some(geo=>distance({geo},{geo:locations[0]})>25000);
@@ -725,11 +960,13 @@ const planner = (() => {
       if (!box.open || signal.aborted || form.querySelector(".rp-go").disabled) return;
       const cfg={multiDay:f.multiDay.checked,from:f.from.value,to:f.to.value,date:f.date.value,begin:minutes(f.begin.value),finish:minutes(f.finish.value),
         center:{geo:[center.lat,center.lng],label:"地图中心",items:[],id:-1,zone:-1},
+        singleWalk:+f.singleWalk.value||null,originalLimit:+f.limit.value,
         preset:f.preset.value,radius:+f.radius.value,stay:+f.stay.value,limit:+f.limit.value,
         online:f.online.checked,transit:f.transit.checked && !f.transit.disabled,vehicle:f.vehicle.value,
         regions,server:catalog?.server,engine:f.engine.value,execution:new Set(),
         islandBike:!$("rpBike").hidden && f.islandBike.checked,estimates:!f.estimates.disabled && f.estimates.checked,expanded:true,
         commercial:commercial && (!regions.length || f.engine.value!=="local")};
+      cfg.taxi=cfg.transit && f.taxi.checked && cfg.estimates;
       cfg.air=!$("rpLong").hidden && f.air.checked;
       cfg.coach=!$("rpLong").hidden && f.coach.checked;
       if(f.daily.checked) Object.assign(cfg,{schedule:{days:normalizedDays(source)},radius:0,from:points[0].key,to:"",multiDay:false});
@@ -768,8 +1005,9 @@ const planner = (() => {
     }
   }
   const price = p=>p.cost==null?"费用未知":"¥"+p.cost.toLocaleString("zh-CN");
-  const modeName={air:"飞机",coach:"高速巴士",ropeway:"缆车",manual:"自行安排",walk:"步行",bike:"骑行",drive:"自驾",train:"电车",ferry:"渡轮",bus:"公交",transit:"公共交通"};
+  const modeName={taxi:"出租车",air:"飞机",coach:"高速巴士",ropeway:"缆车",manual:"自行安排",walk:"步行",bike:"骑行",drive:"自驾",train:"电车",ferry:"渡轮",bus:"公交",transit:"公共交通"};
   const symbols={
+    taxi:"M3 18v-6l3-6h12l3 6v6H3Zm0-6h18M7 15h1m8 0h1M5 18v3m14-3v3M10 6V3h4v3",
     air:"M2 13l8-5V4a2 2 0 014 0v4l8 5v2l-8-2v5l3 2v1l-5-1-5 1v-1l3-2v-5l-8 2Z",
     coach:"M5 19V5Q5 3 8 3h8q3 0 3 2v14H5ZM5 12h14M8 15v1m8-1v1M7 19v3m10-3v3",
     ropeway:"M2 6l20-4M12 4v5M5 9h14v11H5ZM5 15h14M12 9v6",
@@ -797,8 +1035,10 @@ const planner = (() => {
     const vehicle=p.legs.find(l=>l.route && l.route.mode!=="walk")?.route.mode;
     const parts=[["ride",vehicle==="drive"?"自驾":vehicle==="bike"?"骑行":p.legs.some(l=>l.route?.mode==="transit"&&!l.route.feedsUsed)?"乘车含候车":"乘车",other-waiting],
       ["foot","步行",p.walk],["wait","候车及进站",waiting]].filter(([,name,n])=>n>0);
+    const amount=p.cost==null && known
+      ? "已知 ¥"+known.toLocaleString("zh-CN")+"<small>总价未知</small>" : price(p);
     return `<div class="rp-totals">
-      <div class="rp-cost"><span>${p.cost==null && known?"已知 ¥"+known:price(p)}</span>${p.changes?"换乘 "+p.changes+" 次":""}</div>
+      <div class="rp-cost"><span>${amount}</span>${p.changes?"换乘 "+p.changes+" 次":""}</div>
       <div class="rp-caption">${p.gaps?"已规划路段":"途中用时"}${p.estimated||p.approx?"（估算）":""}</div>
       <strong class="rp-number">${moving>=60?Math.floor(moving/60)+"<em>小时</em>":""}${moving%60||moving===0?moving%60+"<em>分钟</em>":""}</strong>
       ${parts.length?`<div class="rp-bar" aria-hidden="true">${parts.map(([c,,n])=>`<i class="${c}" style="flex:${n}"></i>`).join("")}</div>
@@ -824,9 +1064,46 @@ const planner = (() => {
         ${gaps?`<em>缺 ${gaps} 段</em>`:over>0?`<em>超时 ${duration(over)}</em>`:""}</div>`;
     }).join("")+"</div>";
   }
-  function timeline(p) {
+  function partialRoute(info,b) {
+    if(!info?.origin || info.season)return "";
+    const part=info.partial, from=info.origin.nearest, to=info.destination.nearest;
+    const hint=(label,s)=>s?`<div>${label} · ${esc(s.name)} · 直线约 ${s.meters} 米</div>`:"";
+    const link=part?"https://www.google.com/maps/dir/?api=1&origin="+part.geo.join(",")+
+      "&destination="+b.geo.join(",")+"&travelmode=transit":"";
+    return `<details class="rp-partial"><summary>${part?"查看已找到的前半程":"查看附近站点"}</summary>
+      ${part?`<strong>约 ${part.minutes} 分钟 · 仅供参考，不计入全程</strong>
+        ${part.rides.map(s=>`<div>${esc(s.name)} · ${esc(s.from)} → ${esc(s.to)}</div>`).join("")}
+        <a target="_blank" rel="noopener" href="${esc(link)}">查询剩余路段 ↗</a>`:hint("起点附近",from)}
+      ${hint("终点附近",to)}</details>`;
+  }
+
+  function otherWays(leg,next,cfg) {
+    if(!leg.alternatives?.length) return "";
+    const stay=next.visit?"计入停留 "+pretty(next.visit)+"后，":"";
+    const sailing=next.route?.steps?.find(s=>s.sailing && s.mode==="ferry");
+    function caution(option) {
+      if(leg.reference) return "独立估算，出发时间和后续衔接待确认";
+      const late=option.minutes-leg.remaining;
+      if(late>0) return stay+"超过当天结束时间 "+pretty(late);
+      if(!next.b || next.resumeDay) return "";
+      // Only flag a definite miss. A walk to the port or another transfer
+      // can require more time, so never promise an unchecked connection.
+      const ready=next.arrival+option.minutes-leg.route.minutes+next.visit;
+      if(sailing && Date.parse(stamp(cfg.date,ready+10))>Date.parse(sailing.start))
+        return stay+"赶不上下段 "+sailing.sailing+" 参考船班（需预留 10 分钟登船）";
+      return "仅供本段比较，后续衔接需重新核实";
+    }
+    const rows=leg.alternatives.map(([name,v])=>{
+      const note=caution(v);
+      return `<small>${esc(name)} · ${v.estimated||v.approx?"约":""}${duration(v.minutes)} · ${price(v)} · 步行 ${v.walk} 分${note?`<strong>${esc(note)}</strong>`:""}</small>`;
+    });
+    return `<details class="rp-other"><summary>其他走法 · ${rows.length}</summary>
+      ${rows.join("")}${leg.walkExcluded?`<small>已排除步行超过 ${cfg.limit} 分钟的走法</small>`:""}</details>`;
+  }
+
+  function timeline(p,cfg) {
     const changes=new Map(routeTransfers(p.legs).map(c=>[c.step,c]));
-    return p.legs.map(({a,b,visit,reason,reference,resumeDay,alternatives,route:r},i)=>{
+    return p.legs.map(({a,b,visit,reason,reference,resumeDay,alternatives,diagnostic,confirm,route:r},i)=>{
       const direction=b && "https://www.google.com/maps/dir/?api=1&origin="+a.geo.join(",")+
         "&destination="+b.geo.join(",")+"&travelmode="+({walk:"walking",bike:"bicycling",drive:"driving"}[r?.mode]||"transit");
       const steps=r?.steps||[];
@@ -835,17 +1112,18 @@ const planner = (() => {
       const src=scene && safe(scene.image||scene.w.cover);
       const nav=b?`<a href="${esc(direction)}" target="_blank" rel="noopener" aria-label="导航至${esc(b.label)}">导航${glyph("link")}</a>`:"";
       const manual=`<div class="rp-custom"><input type="number" min="1" max="1440" required aria-label="自行安排用时（分钟）" placeholder="分钟" value="${r?.mode==="manual"?r.minutes:""}"><button data-custom="${i}">自行安排</button></div>`;
-      const info=!b?"":!r?`<div class="rp-gap">${esc(reason||"未找到路线")} ${nav}${manual}</div>`:
+      const info=!b?"":!r?`<div class="rp-gap"><small class="rp-status missing">路线缺失</small>${esc(reason||"未找到路线")} ${nav}${partialRoute(diagnostic,b)}${manual}</div>`:
         `<div class="rp-leg" style="--line:${routeColors[r.approx?"gap":rides[0]?.mode||r.mode]}">
 
+          <small class="rp-status ${confirm||reference||r.mode==="manual"?"check":r.estimated||r.approx?"estimate":"complete"}">${confirm||reference||r.mode==="manual"?"需要确认":r.estimated||r.approx?"估算路线":"完整路线"}</small>
           ${reference?'<small class="rp-reference">独立估算 · 上段抵达时间待定</small>':""}
           <div class="rp-segment"><b>${glyph(rides[0]?.mode||r.mode)}${r.estimated||r.approx||r.street?"约 ":""}${pretty(r.minutes)}</b>
-            <span>${r.mode==="transit"?price(r):r.street?"沿街步行 · "+r.meters+" 米":r.approx?"直线估算":modeName[r.mode]}${r.changes?" · 换乘 "+r.changes+" 次":""}</span>${nav}</div>
+            <span>${r.mode==="transit"?price(r):r.street?"沿街步行 · "+r.meters+" 米":r.source==="ogijima"?"步行参考用时":r.approx?"直线估算":modeName[r.mode]}${r.changes?" · 换乘 "+r.changes+" 次":""}</span>${nav}</div>
           ${r.mode==="manual"?manual:""}
           ${steps.map(s=>{
             const mins=elapsed(s);
             const [label,head]=s.mode==="walk"?["步行"]:(s.name||modeName[s.mode]).split(" · ");
-            const wait=s.wait>0?(s.mode==="air"?"值机及候机 ":s.mode==="ferry"?"候船及换乘 ":s.mode==="bike"?"取车及换乘 ":"进站及等候 ")+s.wait+" 分":"";
+            const wait=s.wait>0?(s.mode==="taxi"?"候车 ":s.mode==="air"?"值机及候机 ":s.mode==="ferry"?"候船及换乘 ":s.mode==="bike"?"取车及换乘 ":"进站及等候 ")+s.wait+" 分":"";
             const fare=s.continued?"联程":s.fare!=null?(s.combined?"联程 ":"")+"¥"+s.fare:"";
             const change=changes.get(s);
             const transfer=change?`<button class="rp-transfer" data-transfer="${change.num}" ${change.to&&change.from?'title="在地图上查看换乘站"':"disabled"}>
@@ -856,13 +1134,12 @@ const planner = (() => {
               ${s.estimated && s.operator?`<small>${esc(s.operator)}</small>`:""}
               ${head?`<small>${esc(head)}</small>`:""}
               ${s.mode!=="walk"?`<small>${esc(s.origin)} → ${esc(s.destination)}</small>`:""}
-              ${s.sailing?`<small>参考开船 ${esc(s.sailing)}</small>`:""}
+              ${s.sailing?`<small>参考${s.mode==="ferry"?"开船":"发车"} ${esc(s.sailing)}</small>`:""}
               ${s.checkUrl && /^https:\/\//.test(s.checkUrl)?`<small><a href="${esc(s.checkUrl)}" target="_blank" rel="noopener">核对${s.mode==="ferry"?"船班":s.mode==="air"?"航班":s.mode==="coach"?"巴士":s.mode==="ropeway"?"缆车":"接驳"} ↗</a></small>`:""}
               ${s.exit?`<small>抵达后出站 ${s.exit} 分</small>`:""}${wait?`<small>${wait}</small>`:""}</div>
               <div class="rp-step-time">${mins>0?Math.ceil(mins)+" 分":""}${fare?"<small>"+fare+"</small>":""}</div></div>`;
           }).join("")}
-          ${alternatives?.length?`<details class="rp-other"><summary>其他走法 · ${alternatives.length}</summary>
-            ${alternatives.map(([name,v])=>`<small>${esc(name)} · ${v.estimated||v.approx?"约":""}${duration(v.minutes)} · ${price(v)} · 步行 ${v.walk} 分</small>`).join("")}</details>`:""}
+          ${otherWays(p.legs[i],p.legs[i+1],cfg)}
         </div>`;
       return `<div class="rp-stage"><div class="rp-stop"><span>${num}</span>
         <button data-stop="${i}"><span><b>${esc(a.label)}</b><small>${a.hotel?"过夜点":visit?"停留 "+visit+" 分钟":num==="返"?"返回起点":"不作停留"}</small></span>
@@ -891,8 +1168,12 @@ const planner = (() => {
     $("pickTools").hidden=true;
     const {results,index,cfg,warnings}=active, p=results[index];
     const issues=[...warnings];
-    if (p.preset==="price" && p.cost!=null && results.some(r=>r.estimated))
-      issues.push("仅比较已知票价，未计入票价未知的交通段");
+    const canRetry=p.gaps && cfg.transit && !cfg.schedule && !cfg.demo && !cfg.custom && !cfg.commercial;
+    const walkRetry=[30,45,60].find(v=>v>cfg.limit);
+    const longer=[30,45,60].filter(v=>v>walkRetry);
+    const pending=p.legs.filter(l=>l.confirm).length;
+    if (p.preset==="price" && p.cost!=null && p.hasUnknownFare)
+      issues.push("仅比较已知票价，部分候选路线票价未知");
     if (p.preset==="price" && p.cost==null) issues.push("缺少票价，无法确认最低成本");
     if (p.legs.some(l=>l.route?.estimated)) issues.push("含交通估算，请核实线路方向、停站、班次及票价");
     if (p.legs.some(l=>l.route?.feedsUsed?.includes("seto"))) issues.push("船班按常规航次预排，至少预留 10 分钟登船。请确认当日停航、返程末班及租车归还时间。");
@@ -900,9 +1181,11 @@ const planner = (() => {
     if (p.gaps) issues.push(p.gaps+" 段缺少路线。后续从设定的起始时刻独立计算，实际衔接待确认。");
     if (p.late) issues.push("超出结束时间 "+duration(p.late));
     if (p.excess) issues.push(p.excess+" 段超出步行上限，可调高上限或更换起终点");
-    if (p.legs.some(l=>l.route?.feedsUsed && !l.route.estimated && l.route.cost==null)) issues.push("部分公交未公布票价，无法确认总价");
+    if (p.preset!=="price" && p.legs.some(l=>l.route?.feedsUsed && !l.route.estimated && l.route.cost==null)) issues.push("部分公交未公布票价，无法确认总价");
     if (p.legs.some(l=>l.route?.street || l.route?.segments?.some(s=>accessPaths.has(s)))) issues.push("沿街步行根据 OpenStreetMap / Protomaps 底图估算，未验证通行权和站内通道。接驳时间沿用交通方案。");
-    if (p.approx) issues.push(p.approx+" 段为直线估算");
+    const ogiLegs=p.legs.filter(l=>l.route?.source==="ogijima").length;
+    if (ogiLegs) issues.push("男木港与灯塔之间未匹配沿街路径，单程步行参考用时约 "+ogiMinutes+" 分钟");
+    if (p.approx>ogiLegs) issues.push((p.approx-ogiLegs)+" 段为直线估算");
     if (cfg.transit) {
       if(p.days===31 && !cfg.schedule) issues.push("自动分天上限为 31 天，请拆分较长的行程");
       if (p.legs.some(l=>l.route?.feedsUsed?.includes("toei"))) issues.push("都营轨道票价按站间表估算，进站及换乘请预留时间");
@@ -926,6 +1209,18 @@ const planner = (() => {
       <div class="rp-tabs" aria-label="切换方案">${results.map((r,i)=>`<button aria-pressed="${i===index}" data-preset="${i}">${names[r.preset]}
         <small>${r.gaps?"路线不全":duration(travel(r))}</small></button>`).join("")}</div>
       ${totals(p,known)}${daySummary(p,cfg)}
+      ${p.legs.some(l=>l.route?.steps?.some(s=>s.name?.includes("British Hills")))?'<p class="rp-sea-note">British Hills 接驳车须提前预约。请在前一天 17:00 前联系设施，确认班次和乘车资格。</p>':""}
+      ${p.legs.some(l=>l.route?.steps?.some(s=>s.name?.includes("TAIYO")))?'<p class="rp-sea-note">奈留岛需在福江港换船。航班和船班按参考时刻估算，请确认当日运营和换乘余量。</p>':""}
+      ${p.legs.some(l=>l.route?.taxiBudget)?'<p class="rp-sea-note">出租车按道路估算，候车 5 分钟、时速 24 公里。预算按首公里 ¥500、之后每 250 米 ¥100 试算，不含附加费。请确认实际车费、车辆和通行方向。</p>':""}
+      ${pending?`<p class="rp-sea-note">${pending} 段需要确认 · 请核对班次、预约或额外接驳。</p>`:""}
+      ${cfg.retryWalk?`<p class="rp-sea-note">此方案每段最多步行 ${cfg.limit} 分钟。</p>`:""}
+      ${canRetry && (!cfg.multiDay || walkRetry || (!cfg.taxi && cfg.estimates))?`<div class="rp-retry">
+        ${!cfg.taxi && cfg.estimates?'<button data-retry-taxi>尝试出租车接驳</button>':""}
+        ${!cfg.multiDay?'<button data-retry-days>尝试分天规划</button>':""}
+        ${walkRetry?`<button data-retry-walk>放宽至每段步行 ${walkRetry} 分钟</button>`:""}
+        ${!cfg.multiDay && walkRetry?`<button data-retry-both>分天并放宽至每段步行 ${walkRetry} 分钟</button>`:""}
+        ${longer.length?`<details><summary>更多步行选项</summary>${longer.map(n=>`<button data-retry-long="${n}">允许每段累计步行 ${n} 分钟</button>`).join("")}</details>`:""}
+      </div>`:""}
       ${p.days>1?`<p class="rp-sea-note">预计 ${p.days} 天 · 不含过夜时间。${cfg.schedule?"按已保存的分天顺序规划。":"应用顺序后，可在「分天与住宿」调整每天的地点。"}</p>`:""}
       ${p.gaps||p.late?`<p class="rp-alert">${p.gaps?p.gaps+" 段未找到合适路线":"超过预计结束时间 "+pretty(p.late)}</p>`:""}
       <div class="rp-route-heading"><b>巡礼路线</b><span>${new Set(p.path.filter(s=>!s.gateway && !s.hotel)).size} 个地点${p.path.some(s=>s.gateway)?" · 含换乘站":""}</span></div>
@@ -933,7 +1228,7 @@ const planner = (() => {
       ${p.legs.some(l=>l.route?.feedsUsed?.some(id=>["air","coach","regional"].includes(id)))?'<p class="rp-sea-note">跨区与特色交通为示意线路，候乘和耗时按经验估算，请核对运营时间与余票。</p>':""}
       <div class="rp-map-key">${legend(p)}</div>
       ${tracing?.plan===p && tracing.done<tracing.total?'<small id="rpTracing" role="status">正在补全步行路线…</small>':""}
-      <div class="rp-timeline">${timeline(p)}</div>
+      <div class="rp-timeline">${timeline(p,cfg)}</div>
       ${["localhost","127.0.0.1"].includes(location.hostname) && p.legs.some(l=>l.b)?'<details class="rp-history"><summary>离岛参考 · 查询历史航路</summary><p>国土交通省 N09（2012 年加工资料），仅供本地非商用参考。可能已停航，不参与路线计算。</p><button data-history>加载历史航路</button></details>':""}
       <details class="rp-notes"><summary>计算说明与数据来源</summary>
         <div class="rp-warning">${issues.map(t=>`<p>${esc(t)}</p>`).join("")}</div>
@@ -947,6 +1242,30 @@ const planner = (() => {
       const target=e.target.closest("button");
       if (!target || active!==currentPlan()) return;
       const d=target.dataset;
+      if ("retryLong" in d || "retryTaxi" in d || "retryDays" in d || "retryWalk" in d || "retryBoth" in d) {
+        const walk="retryLong" in d || "retryWalk" in d || "retryBoth" in d, original=target.textContent;
+        const buttons=root.querySelectorAll(".rp-retry button");
+        const controller=new AbortController(), warnings=new Set();
+        const next={...cfg,preset:p.preset,execution:new Set(),
+          multiDay:cfg.multiDay || "retryDays" in d || "retryBoth" in d, taxi:cfg.taxi || "retryTaxi" in d,
+          ...(walk?{limit:+d.retryLong||walkRetry,retryWalk:true}:{})};
+        buttons.forEach(b=>b.disabled=true);
+        target.textContent="正在重算…";
+        try {
+          const points=trip().ids.map(id=>byId.get(id));
+          const results=await compute(points,next,providers(controller.signal,warnings,next),(n,total,title)=>{
+            if(active!==currentPlan() || active.index!==index) controller.abort();
+            target.textContent=(title||"重算")+" · "+n+" / "+total;
+          });
+          if(active===currentPlan() && active.index===index) {
+            if(results[index].gaps>=p.gaps) return toast("未减少缺失路段，已保留原方案");
+            preview={...active,results,cfg:next,warnings,applied:null};
+            show();
+          }
+        } catch {if(!controller.signal.aborted)toast("重新规划失败，请重试");}
+        finally {controller.abort();buttons.forEach(b=>b.disabled=false);target.textContent=original;}
+        return;
+      }
       if("history" in d){
         const section=target.parentElement;
         target.disabled=true;
@@ -1037,6 +1356,6 @@ const planner = (() => {
     historyByTrip.delete(trip());
     preview=null; save(); show();
   }
-  return {open,editDays,demo,prepareMap,renderList,undo,canUndo,compute,group,order,providers};
+  return {taxiLink,longAccess,gapReason,open,editDays,demo,prepareMap,renderList,undo,canUndo,compute,group,order,providers};
 })();
 if (typeof module!=="undefined") module.exports=planner;

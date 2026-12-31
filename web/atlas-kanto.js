@@ -2,11 +2,38 @@
 // The operator's calendar and current sailing status take precedence.
 // Representative services only. Times are planning allowances, not departures.
 function regionalLinks(net) {
-  function link(a,b,mode,name,duration,wait,url) {
+  function link(a,b,mode,name,duration,wait,url,out,back) {
     const i=net.stops.push(a,b)-2;
     for(const [from,to] of [[i,i+1],[i+1,i]])
-      net.routes.push({id:"regional",from,to,mode,name,duration,wait,url});
+      net.routes.push({id:"regional",from,to,mode,name,duration,wait,url,departures:from===i?out:back});
   }
+  link([37.12321,140.18724,"新白河駅高原口"],[37.2586,140.0601,"British Hills"],"bus",
+    "British Hills 接驳车 · 须前一天 17:00 前预约",45,60,"https://www.british-hills.co.jp/temporary/access/");
+  link([32.69545,128.85112,"福江港"],[32.82252,128.93899,"奈留港"],"ferry",
+    "TAIYO 高速船 · 需核对船班",30,0,"https://goto-ryokyakusen.com/newtaiyo/",
+    [585,955],[525,650,860]);
+  // Selected reference sailings only. The operator changes schedules for inspections.
+  link([35.08936,139.07621,"熱海港"],[35.042869,139.169679,"初島港"],"ferry",
+    "初島リゾートライン · 需核对船班",30,0,"https://www.hatsushima.jp/",
+    [640,720,780,840,960,1040],[640,680,780,840,880,1000,1070]);
+  const parkTrips=Array.from({length:22},(_,i)=>600+i*15);
+  link([35.032599,138.893299,"淡島 船のりば"],[35.034237,138.890584,"淡島船乗り場"],"ferry",
+    "淡岛渡船 · 需购买园区门票",5,0,"https://marinepark.jp/enjoy/information/",
+    parkTrips,[...parkTrips,930,945,960,980]);
+  // Selected through services only. Express trips skipping Ogimachi are omitted.
+  const village=[36.26176,136.90646,"白川郷"];
+  const nouhi="https://www.nouhibus.co.jp/route_bus/shirakawago/";
+  link([36.57826,136.64781,"金沢駅西口"],village,"coach","金沢・白川郷 · 需核对预约",85,0,nouhi,
+    [490,520,550,580,670,780,800,840,960],[530,625,655,685,740,830,910,955,1050]);
+  link(terminals.takayama,village,"coach","高山・白川郷 · 需核对预约",50,0,nouhi,
+    [440,470,490,530,575,590,650,680,730,770,790,800,870,980,990],
+    [575,605,630,670,700,755,795,810,840,945,995,1045]);
+  link([35.42579,138.47247,"下部温泉駅"],[35.57595,138.3011,"奈良田温泉"],"bus",
+    "はやかわ乗合バス · 需核对运营日",80,65,"https://www.town.hayakawa.yamanashi.jp/people/taffic.html");
+  // Oshima's terminal is selected on the day. Both are conditional alternatives.
+  for(const port of [[34.75176,139.35308,"元町港"],[34.78946,139.39196,"岡田港"]])
+    link([35.65391,139.76342,"竹芝桟橋"],port,"ferry",
+      "東海汽船 高速船 · 当日须确认元町港或岡田港",105,90,"https://www.tokaikisen.co.jp/schedule/");
   const wakkanai=[45.41519,141.6832,"稚内港"];
   link(wakkanai,[45.29911,141.04669,"香深港"],"ferry","礼文岛渡轮",115,75,"https://heartlandferry.jp/chinese/");
   link(wakkanai,[45.24134,141.22783,"鴛泊港"],"ferry","利尻岛渡轮",100,75,"https://heartlandferry.jp/chinese/");
@@ -22,7 +49,8 @@ function regionalLinks(net) {
 }
 
 const terminals={
-  ISG:[24.39125,124.24665,"石垣机场"],HND:[35.5498,139.78602,"羽田"],CTS:[42.78754,141.68079,"新千岁"],
+  MYE:[34.07264,139.55817,"三宅岛机场"],RJTF:[35.6727,139.52963,"调布飞行场"],
+  FUJ:[32.66838,128.8378,"五岛福江"],ISG:[24.39125,124.24665,"石垣机场"],HND:[35.5498,139.78602,"羽田"],CTS:[42.78754,141.68079,"新千岁"],
   NRT:[35.76573,140.3863,"成田"],KIX:[34.4359,135.2432,"关西"],
   ITM:[34.79121,135.44212,"大阪伊丹"],NGO:[34.8599,136.81598,"中部"],
   OKA:[26.20666,127.65229,"那霸"],SDJ:[38.13728,140.92976,"仙台"],
@@ -34,7 +62,7 @@ const terminals={
   osaka:[34.703,135.495,"大阪站"]
 };
 const corridors={
-  air:[["HND","ISG",200],["OKA","ISG",65],["HND","CTS",100],["HND","ITM",75],["HND","KIX",85],["HND","OKA",175],
+  air:[["RJTF","MYE",50],["FUK","FUJ",50],["HND","ISG",200],["OKA","ISG",65],["HND","CTS",100],["HND","ITM",75],["HND","KIX",85],["HND","OKA",175],
     ["HND","FUK",115],["HND","KMI",110],["HND","YGJ",85],["HND","TAK",85],
     ["NRT","CTS",105],["NRT","FUK",125],["NRT","OKA",185],["ITM","CTS",115],
     ["ITM","OKA",135],["ITM","SDJ",80],["NGO","CTS",110],["NGO","FUK",85],
@@ -114,7 +142,7 @@ function kantoNetwork(feeds) {
       adjacent[start+b].push({line,to:start+a,duration,path:path?.slice().reverse()});
     }
   }
-  const seto=setoNetwork(),base=stops.length;
+  const seto=setoNetwork(),base=stops.length,pricedStops=new Set();
   if(national) {
     regionalLinks(seto);
     for(const p of seto.stops) {
@@ -127,6 +155,10 @@ function kantoNetwork(feeds) {
     for(const service of seto.routes){
       const line=lines.length;
       lines.push({id:"seto",...service});
+      if(service.fare!=null) {
+        pricedStops.add(base+service.from);
+        pricedStops.add(base+service.to);
+      }
       adjacent[base+service.from].push({line,to:base+service.to,duration:service.duration,path:service.via});
     }
   }
@@ -142,53 +174,119 @@ function kantoNetwork(feeds) {
     }
     return hits;
   }
-  function access(p,limit) {
-    const hits=nearby(p,Math.min(1600,limit*64)).filter(([id,d])=>
-      adjacent[id].length && (d<=700 || lines[adjacent[id][0].line].mode==="train"));
-    if(national && distance(p,stops[base+5])<120 && limit>=40) hits.push([base+3,40*64]);
+  // The strait is narrower than the transfer radius. Keep both shores separate.
+  function park([lat,lon]) {
+    if(lat>34.66 && lat<34.81 && lon>139.33 && lon<139.46)return "oshima";
+    if(lat>35.028 && lat<35.039 && lon>138.883 && lon<138.8915)return "awashima";
+    if(lat>=34.373 && lat<=34.408 && lon>=134.035 && lon<=134.076)return "megi";
+    if(lat>=34.414 && lat<=34.437 && lon>=134.048 && lon<=134.069)return "ogi";
+    if(lat>=34.435 && lat<=34.477 && lon>=133.963 && lon<=134.01)return "nao";
+    if(lat>35.03 && lat<35.055 && lon>139.15 && lon<139.19)return "hatsu";
+    return "";
+  }
+  // A compact hub index belonging to the loaded revision and its prefecture shards.
+  // Only materialize transfer lists for visited hubs. Reuse them across queries.
+  const LOCAL=0, RAIL=1, TRUNK=2, PORT=3;
+  const tier=new Uint8Array(stops.length), interchange=new Map();
+  const terminalNames=new Set(Object.values(terminals).map(p=>p[2]));
+  for(let id=0;id<stops.length;id++) {
+    for(const e of adjacent[id]) {
+      const s=lines[e.line];
+      const rank=s.mode==="ferry" || /空港/.test(stops[id][2]) ? PORT :
+        s.highSpeed || s.mode==="coach" || terminalNames.has(stops[id][2]) ? TRUNK :
+        s.mode==="train" ? RAIL : LOCAL;
+      tier[id]=Math.max(tier[id],rank);
+    }
+  }
+  function connections(id) {
+    if(interchange.has(id))return interchange.get(id);
+    const list=nearby(stops[id],550).filter(([next,d])=>park(stops[id])===park(stops[next]) &&
+      (d<=300 || stops[id][2]===stops[next][2] ||
+      (id===base+2 && stops[next][2]==="高松") || (next===base+2 && stops[id][2]==="高松")))
+      .sort(([a],[b])=>tier[b]-tier[a]);
+    if(interchange.size<6000)interchange.set(id,list);
+    return list;
+  }
+  function access(p,limit,single=limit) {
+    const candidates=nearby(p,Math.min(1600,limit*64,single*64)).filter(([i])=>park(p)===park(stops[i]));
+    // The trail to the lighthouse takes longer than the straight-line port estimate.
+    const lighthouse=national && distance(p,stops[base+5])<120;
+    const hits=candidates.filter(([id,d])=>
+      !(lighthouse && id===base+3) && adjacent[id].length && (d<=700 || tier[id]>=RAIL));
+    if(lighthouse && Math.min(limit,single)>=40) hits.push([base+3,40*64]);
+    // In rural areas a bus stop may be the only walkable connection.
+    if(national && !hits.length) return candidates.filter(([id])=>
+      adjacent[id].some(e=>lines[e.line].mode==="bus"));
     return hits;
   }
-  function ground({origin,destination,departure,estimates,walkLimit=25,islandBike=false}) {
+  function ground(query,extended=false,diagnostic,full=false,fareBelow=null) {
+    const {origin,destination,departure,estimates,walkLimit=60,islandBike=false}=query;
     const epoch=Date.parse(departure)+9*3600000;
     const local=new Date(epoch), hour=local.getUTCHours()+local.getUTCMinutes()/60;
     if(!estimates || !Number.isFinite(epoch) || hour<5 || hour>=23.5) return [];
-    const clock=t=>new Date(epoch+Math.round(t)*60000).toISOString().slice(0,19)+"+09:00";
-    const exits=new Map(access(destination,walkLimit));
+    const offset=local.getUTCSeconds()*1000+local.getUTCMilliseconds();
+    const startMinute=local.getUTCHours()*60+local.getUTCMinutes();
+    const single=query.singleWalkLimit || walkLimit;
+    const exits=new Map(access(destination,walkLimit,single));
     if(!exits.size) return [];
+    const entries=access(origin,walkLimit,single);
+    if(!entries.length)return [];
+    const exitMin=Math.min(...Array.from(exits.values(),d=>Math.ceil(d/64)));
+    if(entries.every(([,d])=>Math.ceil(d/64)+exitMin>walkLimit))return [];
     const weekday=local.getUTCDay()%6!==0;
     // Intercity searches use local buses as first/last-mile feeders.
     const tripDistance=distance(origin,destination);
     const intercity=tripDistance>35000;
     // A station outside the local search radius can still have a direct
     // bus to a walkable stop. Keep those lines eligible at the station.
-    const arrivalBuses=new Set();
-    if(intercity) for(const [id,d] of exits) {
+    const guided=national && !full && tripDistance>6000;
+    const arrivalBuses=new Set(),initialBuses=new Set();
+    if(guided)for(const [id] of entries)for(const e of adjacent[id])
+      if(lines[e.line].mode==="bus")initialBuses.add(e.line);
+    if(intercity || guided) for(const [id,d] of exits) {
       if(Math.ceil(d/64)>walkLimit) continue;
       for(const {line} of adjacent[id])
         if(lines[line].mode==="bus") arrivalBuses.add(line);
     }
     const islandLeg=national && [origin,destination].some(p=>distance(p,seto.stops[0])<15000);
     const limit=national && (intercity || islandLeg) ? 720 : 360;
-    const heap=[], labels=new Map(), transfers=new Map(), deferred=[];
-    const maxRides=intercity && islandLeg?8:5;
+    const heap=[], labels=new Map(), deferred=[];
+    // Rural feeders at both ends can require two additional rides.
+    const maxRides=intercity && islandLeg ? 8 : extended || (guided && intercity) ? 7 : 5;
+    let hitRideLimit=false;
     let expanded=false;
     let offered=0;
-    let best=Infinity, goal;
+    let best=Infinity, goal, prefix;
+    let remaining=tripDistance*.5;
     // Keep alternative arrivals with fewer transfers or less walking.
     function offer(id,line,time,walk,rides,prev,edge) {
-      const score=time+distance(stops[id],destination)/(national?3900:2850);
-      if(score>=best || time>limit || walk>walkLimit) return;
+      const score=time+distance(stops[id],destination)/(guided && !intercity?1450:national?3900:2850);
+      if(score>=best || time>limit || walk+exitMin>walkLimit) return;
+      // A cheaper connection may reach a shared transfer later. Only the
+      // supplemental searches on the small priced network track paid fares.
+      let fare=0;
+      if(fareBelow!=null) {
+        if(!pricedStops.has(id)) return;
+        fare=prev?.fare??0;
+        if(line>=0 && prev.line!==line) {
+          const price=lines[line].fare;
+          if(price==null) return;
+          fare+=price;
+          if(fare>=fareBelow) return;
+        }
+      }
       const key=id*(lines.length+1)+line+1, bucket=labels.get(key)||[];
-      if(bucket.some(a=>a.time<=time && a.walk<=walk && a.rides<=rides)) return;
+      if(bucket.some(a=>a.time<=time && a.walk<=walk && a.rides<=rides && (fareBelow==null || a.fare<=fare))) return;
       for(let i=bucket.length-1;i>=0;i--) {
         const a=bucket[i];
-        if(time<=a.time && walk<=a.walk && rides<=a.rides) {
+        if(time<=a.time && walk<=a.walk && rides<=a.rides && (fareBelow==null || fare<=a.fare)) {
           a.dead=true;
           bucket.splice(i,1);
         }
       }
       offered++;
       const item={id,line,time,walk,rides,prev,edge,score};
+      if(fareBelow!=null) item.fare=fare;
       bucket.push(item);
       labels.set(key,bucket);
       enqueue(item);
@@ -217,7 +315,15 @@ function kantoNetwork(feeds) {
       }
       return first;
     }
-    for(const [id,d] of access(origin,walkLimit)) offer(id,-1,Math.ceil(d/64),Math.ceil(d/64),0);
+    // Only check completed Seto trips. Do not prune intermediate states
+    // or reorder equal-time arrivals on unrelated journeys.
+    function returnsToBoardingStop(a) {
+      if(lines[a.line].id!=="seto" || a.rides<2) return false;
+      let first=a;
+      while(first.prev) first=first.prev;
+      return first.id===a.id;
+    }
+    for(const [id,d] of entries) offer(id,-1,Math.ceil(d/64),Math.ceil(d/64),0);
     while(offered<145000) {
       // Reuse the settled rail/feeder search. Only revisit boarding states
       // with untried bus edges, retaining their walk, time and ride budgets.
@@ -230,8 +336,12 @@ function kantoNetwork(feeds) {
       const a=pop();
       if(a.dead) continue;
       const {id,line,time,walk,rides}=a;
+      if(diagnostic && line>=0 && tier[id]>=RAIL && (tier[id]===PORT || adjacent[id].length>2)) {
+        const left=distance(stops[id],destination);
+        if(left<remaining){remaining=left;prefix=a;}
+      }
       const exit=Math.ceil(exits.get(id)/64);
-      if(line>=0 && walk+exit<=walkLimit && time+exit<best) {
+      if(line>=0 && walk+exit<=walkLimit && time+exit<best && !returnsToBoardingStop(a)) {
         best=time+exit;
         goal=a;
       }
@@ -240,8 +350,14 @@ function kantoNetwork(feeds) {
       let pending=false;
       for(const e of adjacent[id]) {
         const service=lines[e.line];
+        if(service.mode==="coach" && !query.coach)continue;
+        if(service.name.startsWith("東海汽船") && ![origin,destination].some(p=>park(p)==="oshima"))continue;
+        // First pass: access line → rail / long-distance services → exit line.
+        // Do not truncate a ride already in progress.
+        if(guided && line<0 && service.mode==="bus" && service.id!=="seto" &&
+           service.id!=="regional" && !arrivalBuses.has(e.line) && !initialBuses.has(e.line))continue;
         if(service.mode==="bike" && !islandBike) continue;
-        if(intercity && line<0 && service.mode==="bus" && service.id!=="seto" && service.id!=="regional" &&
+        if(!guided && intercity && line<0 && service.mode==="bus" && service.id!=="seto" && service.id!=="regional" &&
             !arrivalBuses.has(e.line)) {
           // A final bus must reach a walkable exit without another transfer.
           if(rides+1===maxRides) continue;
@@ -250,16 +366,26 @@ function kantoNetwork(feeds) {
         if(line>=0 && line!==e.line) continue;
         let wait=0;
         if(line<0) {
-          const now=hour*60+time;
+          const now=startMinute+time;
           wait=service.wait;
           if(service.departures) {
-            const departure=service.departures.find(t=>t>=now+10);
-            if(departure===undefined) continue;
-            wait=departure-now;
+            // Compare in milliseconds, including feeder time. A scheduled
+            // sailing starts on the minute even for sub-minute requests.
+            const ready=(startMinute+10)*60000+offset+Math.round(time*60000);
+            const departure=service.departures.find(t=>t*60000>=ready);
+            if(departure===undefined) {
+              if(diagnostic && service.mode==="ferry" && (park(stops[e.to])===park(destination) && park(destination) ||
+                  park(stops[id])===park(origin) && park(origin))) {
+                diagnostic.missedBoat=stops[id][2]+" → "+stops[e.to][2]+" 已错过参考末班或不足 10 分钟登船";
+              }
+              continue;
+            }
+            wait=departure-now-offset/60000;
           }
           const board=(now+wait)/60;
           if(service.id==="seto" && service.mode==="bus" && (board<7 || board>18.5)) continue;
           if(service.id==="seto" && service.mode==="bike" && (board<8 || board>17)) continue;
+          if(service.name.startsWith("東海汽船") && (board<8 || board>16))continue;
           if(service.id==="regional" && (board<7 || board>(service.mode==="ropeway"?16:19))) continue;
           if(board>=24 || (service.id==="kantoferry" && (board<6.3 || board>19.5))) continue;
         }
@@ -268,24 +394,43 @@ function kantoNetwork(feeds) {
         offer(e.to,e.line,time+wait+e.duration,walk,rides+(line<0?1:0),a,e);
       }
       if(pending) deferred.push(a);
+      if(line>=0 && rides===maxRides) hitRideLimit=true;
       if(line<0 || rides>=maxRides || time+7>=best) continue;
-      let neighbours=transfers.get(id);
-      if(!neighbours) {
-        neighbours=nearby(stops[id],550).filter(([next,d])=>d<=300 || stops[id][2]===stops[next][2] ||
-          (id===base+2 && stops[next][2]==="高松") || (next===base+2 && stops[id][2]==="高松"));
-        if(transfers.size<5000) transfers.set(id,neighbours);
-      }
-      for(const [next,d] of neighbours) {
+      for(const [next,d] of connections(id)) {
         if(!adjacent[next].some(e=>e.line!==line)) continue;
         const minutes=Math.ceil(d/64);
+        if(minutes>single)continue;
         const buffer=/^(新宿|東京|渋谷|池袋|横浜)$/.test(stops[id][2])?5:2;
         offer(next,-1,time+minutes+buffer,walk+minutes,rides,a);
       }
+    }
+    // Keep existing itineraries stable and pay for deeper searches only on misses.
+    if(!goal && guided) return ground(query,false,diagnostic,true);
+    if(!goal && fareBelow==null && national && intercity && maxRides===5 && hitRideLimit)
+      return ground(query,true,diagnostic,true);
+    if(!goal && diagnostic) {
+      if(offered>=145000) diagnostic.searchLimit=true;
+      if(hitRideLimit) diagnostic.maxRides=maxRides;
+    }
+    if(!goal && diagnostic && prefix) {
+      const rides=[];
+      for(let a=prefix;a?.prev;) {
+        const end=a.id, service=lines[a.line];
+        while(a.line>=0)a=a.prev;
+        rides.push({name:service.name,from:stops[a.id][2],to:stops[end][2]});
+        a=a.prev;
+      }
+      diagnostic.partial={minutes:Math.round(prefix.time),geo:stops[prefix.id].slice(0,2),rides:rides.reverse()};
     }
     if(!goal) return [];
     const chain=[],segments=[],steps=[],path=[],used=new Set();
     for(let a=goal;a;a=a.prev) chain.push(a);
     chain.reverse();
+    // Retain the usual rounded estimates relative to the request until
+    // the first fixed departure. Later steps follow the timetable clock.
+    let shift=0;
+    const clock=t=>new Date(epoch-shift+Math.round(t+shift/60000)*60000)
+      .toISOString().slice(0,19)+"+09:00";
     function foot(from,to,t,minutes) {
       segments.push({mode:"walk",path:[from.slice(0,2),to.slice(0,2)]});
       if(minutes) steps.push({mode:"walk",name:"步行约 "+minutes+" 分",origin:from[2]||"出发地",
@@ -297,6 +442,7 @@ function kantoNetwork(feeds) {
       foot(previous?stops[previous.id]:origin,from,previous?.time||0,walk);
       const departureTime=chain[i].time-chain[i].edge.duration;
       const info=lines[chain[i].line], section=[from.slice(0,2)];
+      if(info.departures) shift=offset;
       used.add(info.id);
       while(i<chain.length && chain[i].line>=0) {
         const b=chain[i++];
@@ -319,17 +465,37 @@ function kantoNetwork(feeds) {
     return [{source:feedsUsed.join("+"),feedsUsed,mode:"transit",estimated:true,
       minutes:Math.round(best),cost,walk:goal.walk+exit,changes:goal.rides-1,steps,segments,path}];
   };
-  return function route(q) {
-    const results=ground(q);
+  function route(q,diagnostic) {
+    const results=ground(q,false,diagnostic);
+    if(national && !results.length && diagnostic && park(q.origin)!==park(q.destination)){
+      const shore=park(q.origin)||park(q.destination);
+      const port=seto.stops.find((p,i)=>park(p)===shore && seto.routes.some(r=>r.mode==="ferry" && r.from===i));
+      if(port){
+        diagnostic.port=port[2];
+        if(!park(q.origin) && !diagnostic.missedBoat)diagnostic.portHint="未能在可用班次内抵达港口或完成岛内接驳";
+      }
+    }
+    // Preserve the ordinary fastest path. For Seto journeys, repeat the
+    // timetable search with a strictly lower fare ceiling, at most twice.
+    // A missing fare on the fastest path permits any fully priced alternative.
+    if(results[0]?.feedsUsed.includes("seto")) {
+      while(results.length<3) {
+        const ceiling=results.at(-1).cost??Infinity;
+        if(ceiling===0) break;
+        const [cheaper]=ground(q,false,null,true,ceiling);
+        if(!cheaper) break;
+        results.push(cheaper);
+      }
+    }
     if(!national || !q.estimates || (!q.air && !q.coach)) return results;
-    const {origin,destination,walkLimit=25}=q;
+    const {origin,destination,walkLimit=60}=q;
     const epoch=Date.parse(q.departure)+9*3600000;
     const start=new Date(epoch);
     if(!Number.isFinite(epoch)||start.getUTCHours()<5) return results;
     const clock=t=>new Date(epoch+t*60000).toISOString().slice(0,19)+"+09:00";
     function feeder(a,b,t,limit) {
       const d=distance(a,b),walk=Math.ceil(d/64);
-      if(d>800 || walk>limit)
+      if(d>800 || walk>limit || walk>(q.singleWalkLimit||limit) || park(a)!==park(b))
         return ground({...q,origin:a,destination:b,departure:clock(t),walkLimit:limit})[0];
       return {walk,minutes:walk,feedsUsed:[],steps:walk?[{mode:"walk",start:clock(t),end:clock(t+walk)}]:[],
         segments:walk?[{mode:"walk",path:[a,b]}]:[]};
@@ -337,14 +503,18 @@ function kantoNetwork(feeds) {
     const direct=distance(origin,destination);
     for(const mode of ["air","coach"]) {
       const air=mode==="air";
-      if(!q[mode] || direct<(air?250000:50000)) continue;
+      if(!q[mode] || direct<(air?120000:50000)) continue;
       const nearby=[],extended=[];
       for(const [u,v,duration] of corridors[mode]) for(const [i,j] of [[u,v],[v,u]]) {
         const a=terminals[i],b=terminals[j],x=distance(origin,a),y=distance(destination,b);
+        const miyake=i==="MYE" || j==="MYE";
+        const regional=miyake || i==="FUJ" || j==="FUJ";
+        const islandDistance=(i==="FUJ" || i==="MYE")?x:y;
+        if(regional ? islandDistance>(miyake?12000:40000) : air && direct<250000) continue;
         const pair={a,b,i,j,duration,score:x+y};
         if(Math.max(x,y)<=(air?80000:20000)) nearby.push(pair);
         // Longer rail feeders can be worthwhile when the flight covers most of the trip.
-        else if(air && x+y<=direct/2) extended.push(pair);
+        else if(air && (x+y<=direct/2 || regional)) extended.push(pair);
       }
       const nearest=pairs=>pairs.sort((a,b)=>a.score-b.score).slice(0,2);
       const before=results.length;
@@ -352,9 +522,30 @@ function kantoNetwork(feeds) {
         if(extended.includes(pair) && results.length>before) break;
         const {a,b,i,j,duration}=pair;
         const from=a.slice(0,2),to=b.slice(0,2);
-        const first=feeder(origin,from,0,walkLimit);
+        // A fast feeder can spend the entire walking budget before the
+        // flight/coach. Reserve at least the walk from the closest exit,
+        // including the option to walk directly from the arrival terminal.
+        const direct=distance(to,destination);
+        let finalWalk=direct<=800?Math.ceil(direct/64):Infinity;
+        for(const [,meters] of access(destination,walkLimit,q.singleWalkLimit||walkLimit))
+          finalWalk=Math.min(finalWalk,Math.ceil(meters/64));
+        if(finalWalk>walkLimit) continue;
+        const first=feeder(origin,from,0,walkLimit-finalWalk);
         if(!first) continue;
-        const wait=air?75:25,exit=air?25:0;
+        const miyake=i==="MYE" || j==="MYE";
+        let wait=miyake?45:air?75:25;
+        const exit=air?25:0;
+        // Reference flights only. Do not connect a late arrival to a fictitious evening flight.
+        const fukue=i==="FUJ" || j==="FUJ";
+        if(fukue || miyake) {
+          const ready=start.getUTCHours()*60+start.getUTCMinutes()+first.minutes;
+          // Selected reference services. Verify operating dates before travel.
+          const slots=miyake ? (i==="MYE"?[590,740,910]:[520,670,840])
+            : (i==="FUJ"?[580,650,740,860,1070]:[505,655,730,940,995]);
+          const slot=slots.find(t=>t>=ready+wait);
+          if(slot===undefined) continue;
+          wait=slot-ready;
+        }
         const board=first.minutes+wait,land=board+duration,leave=land+exit;
         const local=start.getUTCHours()*60+start.getUTCMinutes();
         if(local+board>21*60 || local+leave>=1440) continue;
@@ -363,7 +554,7 @@ function kantoNetwork(feeds) {
         const segments=[...first.segments,{mode,path:[from,to],estimated:true},...last.segments];
         const steps=[...first.steps,{mode,estimated:true,origin:a[2],destination:b[2],wait,exit,
           name:air?"国内航班 "+i+" → "+j:"高速巴士 "+a[2]+" → "+b[2],
-          checkUrl:air?[i,j].includes("ISG")?"https://www.jal.co.jp/jp/en/dom/route/time/departure-arrival/index.html":"https://www.ana.co.jp/ja/jp/guide/plan/airinfo/dom-timetable/":
+          checkUrl:miyake?"https://central-air.co.jp/":fukue?"https://www.fukuekuko.jp/contents/flite/":air?[i,j].includes("ISG")?"https://www.jal.co.jp/jp/en/dom/route/time/departure-arrival/index.html":"https://www.ana.co.jp/ja/jp/guide/plan/airinfo/dom-timetable/":
             [i,j].includes("tokyo")?"https://time.jrbuskanto.co.jp/":"https://www.highwaybus.com/",
           start:clock(board),end:clock(land)},...last.steps];
         const feedsUsed=[...new Set([...first.feedsUsed,mode,...last.feedsUsed])];
@@ -373,6 +564,35 @@ function kantoNetwork(feeds) {
       }
     }
     return results;
+  }
+  // Only inspect the endpoint shards after a miss. Never expose search nodes.
+  const stationCache=new Map();
+  return q=>{
+    const diagnostic={};
+    // Mountain shuttle calendar, Japan local date. Do not infer winter service
+    // from summer topology. No assertion about weather or daily operations.
+    const month=new Date(Date.parse(q.departure)+9*3600000).getUTCMonth()+1;
+    const summit=[q.origin,q.destination].some(p=>distance(p,[36.12483,137.55517])<1800);
+    const closed=national && summit && (month<7 || month>10);
+    if(closed)diagnostic.season="乘鞍畳平接驳按 7–10 月参考季节规划，当前日期不提供山顶巴士。请核对运营日或改期";
+    const routes=closed?[]:route(q,diagnostic);
+    if(!q.diagnose || !national || routes.length) return routes;
+    const accessInfo=p=>{
+      const key=p.join(",");
+      if(stationCache.has(key))return stationCache.get(key);
+      const hits=nearby(p,10000).filter(([i])=>adjacent[i].length && park(p)===park(stops[i]))
+        .sort((a,b)=>a[1]-b[1]);
+      const stop=hit=>{
+        if(!hit) return null;
+        const [i,d]=hit;
+        return {geo:stops[i].slice(0,2),name:stops[i][2],meters:Math.round(d),minutes:Math.ceil(d/64)};
+      };
+      const result={nearest:stop(hits[0]),rail:stop(hits.find(([i])=>adjacent[i].some(e=>lines[e.line].mode==="train")))};
+      if(stationCache.size>=128)stationCache.delete(stationCache.keys().next().value);
+      stationCache.set(key,result);
+      return result;
+    };
+    return {routes,diagnostic:{...diagnostic,origin:accessInfo(q.origin),destination:accessInfo(q.destination)}};
   };
 }
 if(typeof module!=="undefined") module.exports=kantoNetwork;

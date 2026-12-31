@@ -252,7 +252,8 @@ def register_hybrid(app):
             for worker in sorted(WORKERS, key=lambda w: (w.key != key, w.key is not None)):
                 if worker.lock.acquire(blocking=False):
                     try:
-                        return {"routes": worker.run(key, pack, query)}
+                        result = worker.run(key, pack, query)
+                        return result if isinstance(result, dict) else {"routes": result}
                     finally:
                         worker.lock.release()
             raise HTTPException(503, "服务器繁忙，请稍后重试")

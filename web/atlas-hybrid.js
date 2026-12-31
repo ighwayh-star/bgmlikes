@@ -10,11 +10,31 @@ const hybridBus=(()=>{
       || (navigator.connection?.saveData && region.size>512*1024);
   }
 
-  const downloads=new Map();
+  const downloads=new Map(),buffers=new Map();
+  let bytes=0;
+  const maxBytes=(navigator.deviceMemory<=2?8:32)*1024*1024;
   function readPack(url,signal){
+    signal.throwIfAborted();
+    const cached=buffers.get(url);
+    if(cached) {
+      buffers.delete(url);
+      buffers.set(url,cached);
+      return Promise.resolve(cached.slice(0));
+    }
     let task=downloads.get(url);
     if(!task || task.signal.aborted){
-      task={signal,promise:download(url,signal).finally(()=>{
+      task={signal,promise:download(url,signal).then(buffer=>{
+        if(!signal.aborted && buffer.byteLength<=maxBytes && !buffers.has(url)) {
+          while(bytes+buffer.byteLength>maxBytes) {
+            const first=buffers.keys().next().value;
+            bytes-=buffers.get(first).byteLength;
+            buffers.delete(first);
+          }
+          buffers.set(url,buffer);
+          bytes+=buffer.byteLength;
+        }
+        return buffer;
+      }).finally(()=>{
         if(downloads.get(url)===task)downloads.delete(url);
       })};
       downloads.set(url,task);
@@ -94,7 +114,7 @@ const hybridBus=(()=>{
   }
   window.addEventListener("pagehide",()=>{
     for(const key of idle.keys())discard(key);
-    recent.clear();
+    recent.clear();buffers.clear();bytes=0;
     validUntil=0;
   });
   function inBrowser(url,signal,region) {
@@ -116,7 +136,7 @@ const hybridBus=(()=>{
       if(!warm && idle.size>=capacity)discard(idle.keys().next().value);
       const packs=warm?[]:await Promise.all(urls.map(path=>readPack(path,signal)));
       signal.throwIfAborted();
-      const worker=warm?.worker || new Worker("/atlas-bus.js?v=13");
+      const worker=warm?.worker || new Worker("/atlas-bus.js?v=19");
       return new Promise((resolve,reject)=>{
         function finish(ok,value){
           clearTimeout(timer);
@@ -124,8 +144,8 @@ const hybridBus=(()=>{
           worker.onmessage=worker.onmessageerror=worker.onerror=null;
           if(ok){
             release(key,worker);
-            if(recent.size>=64)recent.delete(recent.keys().next().value);
-            recent.set(exact,{routes:value,engine:Worker,until:performance.now()+60000});
+            if(recent.size>=128)recent.delete(recent.keys().next().value);
+            recent.set(exact,{routes:value,engine:Worker,until:performance.now()+300000});
             resolve(value);
           }
           else {worker.terminate();reject(Error("本机计算不可用"));}
@@ -153,19 +173,20 @@ const hybridBus=(()=>{
         const original=region ? await calculate(region,a,b,departure) : [];
         if (original.some(x=>!x.estimated && x.minutes<=16 && !x.changes)) return original;
         const extra=await calculate(network,a,b,departure);
+        if(!original.length) return extra;
         // Prefer scheduled connections for comparable journeys.
         return original.concat(extra.filter(x=>!original.some(y=>y.minutes<=x.minutes+5 && y.walk<=x.walk+3)));
       }
       if (!region) {
         warnings.add("部分路段超出已接入的交通范围或时刻表日期");
-        return [];
+        return Object.assign([],{diagnostic:{coverage:true}});
       }
       return calculate(region,a,b,departure);
     };
     async function calculate(region,a,b,departure) {
       const url=base+region.id+"/"+region.version;
-      const query={origin:a.geo,destination:b.geo,departure,sort:"time",
-        expanded:cfg.expanded!==false,estimates:!!cfg.estimates,air:!!cfg.air,coach:!!cfg.coach,islandBike:!!cfg.islandBike,walkLimit:cfg.limit};
+      const query={origin:a.geo,destination:b.geo,departure,sort:"time",diagnose:region.id==="japan",
+        expanded:cfg.expanded!==false,estimates:!!cfg.estimates,air:!!cfg.air,coach:!!cfg.coach,islandBike:!!cfg.islandBike,walkLimit:cfg.limit,singleWalkLimit:cfg.singleWalk||null};
       const key=url+JSON.stringify(query);
       if (memo.has(key)) return memo.get(key);
       if (!clients.has(url)) {
@@ -175,7 +196,7 @@ const hybridBus=(()=>{
           const result=await requestJSON(url.slice("/v1/pilgrimage/".length),{
             method:"POST",headers:{"Content-Type":"application/json","X-Atlas":"1"},
             signal:AbortSignal.any([signal,AbortSignal.timeout(10000)]),body:JSON.stringify(value)});
-          return result.routes;
+          return result.diagnostic ? result : result.routes;
         };
         const options={};
         if (canRun() && cfg.engine!=="server") options.local=local;
@@ -187,7 +208,15 @@ const hybridBus=(()=>{
       for (const name of order) {
         if (!options[name]) continue;
         try {
-          const routes=await options[name](query);
+          const cacheKey="server:"+cfg.engine+":"+key;
+          const cached=name==="server" && recent.get(cacheKey);
+          const hit=cached && cached.until>performance.now();
+          const data=hit?cached.data:await options[name](query);
+          if(name==="server" && !hit) {
+            if(recent.size>=128) recent.delete(recent.keys().next().value);
+            recent.set(cacheKey,{data,until:performance.now()+300000});
+          }
+          const routes=Array.isArray(data)?data:Object.assign(data.routes,{diagnostic:data.diagnostic});
           used.add(name==="server"?"服务器":"本机");
           memo.set(key,routes);
           return routes;
@@ -198,7 +227,7 @@ const hybridBus=(()=>{
             (Object.keys(options).length?"，已尝试切换":"，未纳入该来源"));
         }
       }
-      return [];
+      return Object.assign([],{diagnostic:{unavailable:true}});
     };
   }
   return {inside,valid,canRun,router,localZones,preload,catalog};

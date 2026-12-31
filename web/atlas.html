@@ -6,13 +6,13 @@
     <link rel="icon" href="data:,">
     <title>巡礼地图 · bgmLikes</title>
 
-    <link rel="preload" as="script" href="/atlas-google.js?v=view-1">
+    <link rel="preload" as="script" href="/atlas-google.js?v=view-2">
     <link rel="preload" as="script" href="/atlas-library.js?v=view-1">
     <link rel="preload" as="script" href="/atlas-regions.js?v=parts-1">
     <link rel="preload" as="script" href="/atlas-batch.js?v=batch-3">
     <link rel="preload" as="script" href="/atlas-personal.js?v=bangumi-2">
-    <link rel="preload" as="script" href="/atlas-hybrid.js?v=14">
-    <link rel="preload" as="script" href="/atlas-planner.js?v=17">
+    <link rel="preload" as="script" href="/atlas-hybrid.js?v=20">
+    <link rel="preload" as="script" href="/atlas-planner.js?v=27">
     <script>
       // Personal data stays out of the shared geographic cache.
       function startRead(route, options) {
@@ -87,7 +87,7 @@
         return data;
       }
     </script>
-    <link rel="stylesheet" href="/atlas-planner.css?v=10">
+    <link rel="stylesheet" href="/atlas-planner.css?v=13">
     <style>
       * {
         box-sizing: border-box;
@@ -1559,7 +1559,7 @@
       <small id="hint">选择实景照片或允许使用相机，照片仅在本机处理。</small>
     </dialog>
     <dialog id="plannerDialog" aria-label="智能规划行程"></dialog>
-    <script src="/atlas-google.js?v=view-1"></script>
+    <script src="/atlas-google.js?v=view-2"></script>
     <script>
       const initialSDK = (localJapan
         ? import("/atlas-japan/atlas-japan.js?v=7").then(module=>module.loadJapan(readInitial(initialCells),initialHeader))
@@ -2940,8 +2940,8 @@
     <script src="/atlas-regions.js?v=parts-1"></script>
     <script src="/atlas-batch.js?v=batch-3"></script>
     <script src="/atlas-personal.js?v=bangumi-2"></script>
-    <script src="/atlas-hybrid.js?v=14"></script>
-    <script src="/atlas-planner.js?v=17"></script>
+    <script src="/atlas-hybrid.js?v=20"></script>
+    <script src="/atlas-planner.js?v=27"></script>
     <script>
       start().catch((e) => {
         console.error(e);

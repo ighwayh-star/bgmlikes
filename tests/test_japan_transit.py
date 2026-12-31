@@ -51,3 +51,17 @@ def test_national_api():
         assert route["estimated"] and route["cost"] is None
         assert any(name in s["name"] for s in route["steps"])
     assert client.post(url,json=dict(query,estimates=False)).json()=={"routes":[]}
+
+@pytest.mark.skipif(not NODE, reason="Node required for server fallback")
+def test_diagnostic_opt_in_and_legacy_empty_result():
+    app = FastAPI()
+    register_hybrid(app)
+    client = TestClient(app, headers={"X-Atlas":"1"})
+    url = "/v1/pilgrimage/bus/japan/" + get_pack("japan").meta["version"]
+    query = dict(origin=[35.2137,135.381555], destination=[35.715398,139.60782],
+                 departure="2026-12-30T09:05:00+09:00", sort="time", estimates=True)
+    assert client.post(url, json=query).json() == {"routes":[]}
+    result = client.post(url, json=dict(query,diagnose=True)).json()
+    assert not result["routes"]
+    assert result["diagnostic"]["origin"]["nearest"]["meters"] > 1600
+    assert result["diagnostic"]["destination"]["nearest"]["minutes"] < 5

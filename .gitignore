@@ -28,3 +28,4 @@ scripts/proto_*.py
 
 # 发帖用截图（本地静态资源，不入库）
 pics/
+/route-reports/

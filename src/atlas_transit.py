@@ -21,11 +21,13 @@ class Journey(BaseModel):
     departure: datetime
     sort: Literal["time", "price", "transfer", "ekispert"]
     estimates: bool = False
-    walkLimit: int = Field(default=25, ge=1, le=300)
+    walkLimit: int = Field(default=60, ge=1, le=300)
     expanded: bool = False
     islandBike: bool = False
     air: bool = False
     coach: bool = False
+    diagnose: bool = False
+    singleWalkLimit: int | None = Field(default=None, ge=1, le=300)
 
 
 def many(value):

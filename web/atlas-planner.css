@@ -114,12 +114,17 @@ aside:has(#rpResults.rp-demo) #tools{display:none}
 .rp-step-time{text-align:right;font-weight:600}
 #rpResults .rp-step em{font-style:normal;font-size:11px;color:#345eb0;background:#e4ebfc;padding:1px 5px;border-radius:4px;margin-left:5px}
 .rp-other{margin-top:10px;padding-top:9px;border-top:1px solid #dfe6ef}
-.rp-other small{margin-top:6px}
+.rp-other small{margin-top:6px;overflow-wrap:anywhere}
+.rp-other strong{display:block;color:#963a20;font-weight:600}
 .rp-other summary,.rp-scenes summary,.rp-notes summary{color:var(--muted);font-size:12px}
 .rp-notes{margin:16px 0;font-size:12px;color:var(--muted)}
 .rp-notes p{margin:6px 0}
 .rp-credit a{color:#385d90}
 .rp-gap,.rp-alert{font-size:13px;color:#ab3c22}
+.rp-retry{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.rp-retry button{background:#eef4ff;color:#184ca3;border-radius:10px;padding:9px 11px;font-size:13px;font-weight:600}
+.rp-retry button:hover,.rp-retry button:focus-visible{background:#dce9ff}
+.rp-retry button:disabled{opacity:.65;cursor:wait}
 @media(max-width:760px){
   aside:not(.fold):has(#rpResults){height:62dvh}
   aside:has(#plans):not(.fold) header{max-height:60%;overflow:auto}
@@ -174,3 +179,14 @@ aside:has(#rpResults.rp-demo) #tools{display:none}
 #rpResults .rp-transfer strong{border-radius:6px;background:#213553;color:#ffda74;padding:3px 7px;flex:none;font-size:12px}
 #rpResults .rp-transfer span{flex:1;overflow-wrap:anywhere}
 #rpResults .rp-transfer:not(:disabled):hover{background:#ffedba;border-color:#e9af3c}
+
+#rpResults .rp-status{display:table;font-size:11px;font-weight:650;padding:2px 7px;border-radius:6px;margin:0 0 6px;line-height:1.55}
+#rpResults .rp-status.estimate{color:#28589b;background:#e6efff}
+#rpResults .rp-status.complete{color:#08694c;background:#d9f7ed}
+#rpResults .rp-status.check{color:#915009;background:#ffedc9}
+#rpResults .rp-status.missing{color:#a02929;background:#ffebeb}
+#rpResults .rp-partial{background:#f3f6fc;color:#495d79;border-radius:9px;margin:8px 0;padding:9px 11px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+#rpResults .rp-partial summary,#rpResults .rp-retry summary{cursor:pointer;font-weight:600;color:#30589c}
+#rpResults .rp-partial strong{display:block;margin:6px 0}
+#rpResults .rp-retry details{width:100%;font-size:13px}
+#rpResults .rp-retry details button{margin:6px 4px 0 0}

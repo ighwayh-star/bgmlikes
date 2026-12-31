@@ -5,7 +5,7 @@ function busNetwork(feed) {
   const feeds=feed.schema===2 ? feed.feeds : [feed];
   if (feeds.some(f=>f.schema===3)) {
     if (typeof module!=="undefined") return require("./atlas-kanto.js")(feeds);
-    importScripts("/atlas-kanto.js?v=8");
+    importScripts("/atlas-kanto.js?v=14");
     return self.kantoNetwork(feeds);
   }
   const stops=[],zones=[];
@@ -104,7 +104,7 @@ function busNetwork(feed) {
     list.push(label);
     return true;
   }
-  return function query({origin,destination,departure,estimates=false,walkLimit=25,expanded=false}) {
+  return function query({origin,destination,departure,estimates=false,walkLimit=60,expanded=false}) {
     const instant=new Date(Date.parse(departure)+9*3600000);
     const date=instant.toISOString().slice(0,10);
     const days=new Map(feeds.map(f=>[f,(Date.parse(date)-Date.parse(f.start))/86400000]));

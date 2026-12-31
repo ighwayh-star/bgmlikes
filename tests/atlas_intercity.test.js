@@ -76,3 +76,21 @@ test("Highway coach, ferry and mountain cable car",()=>{
   assert.equal(search([34.31137,132.30435],[34.302,132.322])[0].steps[0].mode,"ferry");
   assert.equal(search([35.24669,139.0347],[35.23781,138.99567])[0].steps[0].mode,"ropeway");
 });
+test("Reserve the final walk before choosing an airport feeder in Okinawa",()=>{
+  const {gunzipSync}=require("node:zlib"), {readFileSync}=require("node:fs");
+  const bus=JSON.parse(gunzipSync(readFileSync(require.resolve("../web/japan-transit/jp47.json.gz"))));
+  const query=require("../web/atlas-kanto.js")([require("../web/japanrail.gtfs.json"),bus]);
+  const run=walkLimit=>query({origin:[26.19,127.678],destination:[24.336,124.088],
+    departure:"2026-12-30T09:05:00+09:00",estimates:true,air:true,walkLimit})
+    .find(r=>r.feedsUsed.includes("air"));
+  // The fastest connection to OKA walks 21 min. Taketomi needs another 10.
+  assert.equal(run(31).walk,31);
+  const flight=run(25);
+  assert.ok(flight);
+  assert.deepEqual(flight.steps.filter(s=>s.mode!=="walk").map(s=>s.mode),
+    ["bus","train","air","bus","ferry"]);
+  assert.equal(flight.walk,14);
+  assert.equal(flight.minutes,314);
+  assert.equal(run(14).walk,14);
+  assert.equal(run(13),undefined);
+});

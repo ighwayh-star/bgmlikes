@@ -1,6 +1,6 @@
 // Application coordinates are [longitude, latitude]. Google uses a 256px
 // world at zoom 0, while the atlas thresholds use a 512px world.
-const routeColors={air:"#7140cf",coach:"#ab3166",ropeway:"#087986",walk:"#00835f",bus:"#d85b09",train:"#1559e8",transit:"#1559e8",
+const routeColors={taxi:"#8957bd",air:"#7140cf",coach:"#ab3166",ropeway:"#087986",walk:"#00835f",bus:"#d85b09",train:"#1559e8",transit:"#1559e8",
   ferry:"#00869a",drive:"#7943cf",bike:"#087f99",manual:"#657185",gap:"#657185"};
 function mercator([lng, lat]) {
   const phi = Math.max(-85.051129, Math.min(85.051129, lat)) * Math.PI / 180;
