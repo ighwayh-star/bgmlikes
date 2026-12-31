@@ -136,7 +136,7 @@ const hybridBus=(()=>{
       if(!warm && idle.size>=capacity)discard(idle.keys().next().value);
       const packs=warm?[]:await Promise.all(urls.map(path=>readPack(path,signal)));
       signal.throwIfAborted();
-      const worker=warm?.worker || new Worker("/atlas-bus.js?v=19");
+      const worker=warm?.worker || new Worker("/atlas-bus.js?v=21");
       return new Promise((resolve,reject)=>{
         function finish(ok,value){
           clearTimeout(timer);
@@ -164,12 +164,13 @@ const hybridBus=(()=>{
     const clients=new Map(),memo=new Map();
     const used=cfg.execution=new Set();
     let count=0;
-    return async (a,b,departure)=>{
+    const router=async (a,b,departure,access)=>{
       const date=new Date(Date.parse(departure)+9*3600000).toISOString().slice(0,10);
       const matches=cfg.regions.filter(r=>inside(r,a.geo,date) && inside(r,b.geo,date));
       const network=cfg.estimates && matches.find(r=>r.id==="japan" || r.id==="kanto");
       const region=(cfg.estimates && matches.find(r=>r.id==="tokyo")) || matches.find(r=>r.id!=="kanto" && r.id!=="japan");
       if (network) {
+        if(access && network.id==="japan")return calculate(network,a,b,departure,access);
         const original=region ? await calculate(region,a,b,departure) : [];
         if (original.some(x=>!x.estimated && x.minutes<=16 && !x.changes)) return original;
         const extra=await calculate(network,a,b,departure);
@@ -183,9 +184,11 @@ const hybridBus=(()=>{
       }
       return calculate(region,a,b,departure);
     };
-    async function calculate(region,a,b,departure) {
+    router.multiSource=true;
+    return router;
+    async function calculate(region,a,b,departure,access) {
       const url=base+region.id+"/"+region.version;
-      const query={origin:a.geo,destination:b.geo,departure,sort:"time",diagnose:region.id==="japan",
+      const query={...access,origin:a.geo,destination:b.geo,departure,sort:"time",diagnose:region.id==="japan",
         expanded:cfg.expanded!==false,estimates:!!cfg.estimates,air:!!cfg.air,coach:!!cfg.coach,islandBike:!!cfg.islandBike,walkLimit:cfg.limit,singleWalkLimit:cfg.singleWalk||null};
       const key=url+JSON.stringify(query);
       if (memo.has(key)) return memo.get(key);

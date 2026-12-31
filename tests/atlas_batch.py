@@ -11,6 +11,8 @@ from atlas_regression import ROOT, save, summarize
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--site")
+    parser.add_argument("--walk",type=int)
     parser.add_argument("--workers", type=int, default=4, choices=range(1, 9))
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--long-walk", action="store_true")
@@ -18,6 +20,10 @@ def main():
     root = args.out
     root.mkdir(parents=True, exist_ok=False)
     options = ["--retry", "--taxi"]
+    if args.walk:
+        options.extend(["--walk",str(args.walk)])
+    if args.site:
+        options.extend(["--site",args.site])
     if args.long_walk:
         options.append("--long-walk")
     if args.baseline:

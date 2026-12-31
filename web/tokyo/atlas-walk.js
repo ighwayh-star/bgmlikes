@@ -58,13 +58,48 @@ function tile(z,x,y,drive) {
   }
   return tiles.get(k);
 }
+// OSM extracts preserve shared node IDs. Never infer a junction at a
+// geometric crossing in these graphs, even if both paths are at ground level.
+const packs=new Map();
+async function graphFile(name) {
+  if(!packs.has(name)){
+    if(packs.size>=5)packs.delete(packs.keys().next().value);
+    packs.set(name,fetch("/atlas-walk-data/"+name+".json?v=1").then(r=>{
+      if(!r.ok)throw Error("missing graph");
+      return r.json();
+    }).catch(e=>{packs.delete(name);throw e;}));
+  }
+  return packs.get(name);
+}
+async function independent(origin,destination,n) {
+  const {regions}=await graphFile("index");
+  for(const [name,[south,west,north,east]] of regions){
+    if(![origin,destination].every(([x,y])=>x>=south && x<=north && y>=west && y<=east))continue;
+    const {points,ways}=await graphFile(name);
+    const vertices=points.map(([x,y])=>project([x/1e7,y/1e7],n)), edges=[];
+    for(const [w,...ids] of ways)for(let i=1;i<ids.length;i++)
+      edges.push([vertices[ids[i-1]],vertices[ids[i]],w,false,0]);
+    return edges;
+  }
+}
 async function walk(origin,destination,drive=false,diagnostic={}) {
-  const z=(await archive.getHeader()).maxZoom,n=extent*2**z;
+  const z=drive?(await archive.getHeader()).maxZoom:15,n=extent*2**z;
   const a=project(origin,n),b=project(destination,n), scale=40075017*Math.cos(origin[0]*Math.PI/180)/n;
   const d=dist(a,b)*scale;
   const fail=failure=>{diagnostic.failure=failure;return null;};
   if(!Number.isFinite(d) || d>10000 || d<2) return fail("distance");
   const pad=Math.min(600,180+d*.12)/scale;
+  if(!drive && typeof fetch==="function"){
+    const edges=await independent(origin,destination,n).catch(()=>null);
+    if(edges){
+      const result=await search(a,b,z,n,scale,d,false,0,0,fail,edges);
+      if(result)return {...result,source:"osm"};
+      diagnostic.independent=true;
+      // Do not reintroduce forbidden links via simplified tiles.
+      return null;
+    }
+    if((await archive.getHeader()).maxZoom!==z)return fail("zoom");
+  }
   const first=await search(a,b,z,n,scale,d,drive,pad,24,fail);
   // Mountain switchbacks may leave the first tile rectangle. Retry only
   // when more roads can help, never relax the endpoint snapping radius.
@@ -73,9 +108,10 @@ async function walk(origin,destination,drive=false,diagnostic={}) {
   return search(a,b,z,n,scale,d,drive,1400/scale,64,fail);
 }
 
-async function search(a,b,z,n,scale,d,drive,pad,maxTiles,fail){
+async function search(a,b,z,n,scale,d,drive,pad,maxTiles,fail,raw){
   const jobs=[];
-  for(let x=Math.floor((Math.min(a[0],b[0])-pad)/extent);x<=Math.floor((Math.max(a[0],b[0])+pad)/extent);x++){
+  if(raw)jobs.push([]);
+  else for(let x=Math.floor((Math.min(a[0],b[0])-pad)/extent);x<=Math.floor((Math.max(a[0],b[0])+pad)/extent);x++){
     for(let y=Math.floor((Math.min(a[1],b[1])-pad)/extent);y<=Math.floor((Math.max(a[1],b[1])+pad)/extent);y++){
       if(jobs.length>=maxTiles) return fail("tilelimit");
       jobs.push([x,y]);
@@ -83,7 +119,7 @@ async function search(a,b,z,n,scale,d,drive,pad,maxTiles,fail){
   }
   const nodes=new Map();
   function node(pos){
-    const key=pos[0]+","+pos[1];
+    const key=raw?pos:pos[0]+","+pos[1];
     if(!nodes.has(key)) nodes.set(key,{pos,links:[],cost:Infinity});
     return nodes.get(key);
   }
@@ -98,7 +134,7 @@ async function search(a,b,z,n,scale,d,drive,pad,maxTiles,fail){
   const anchors=[start,end].map(v=>({v,choices:[],best:65/scale}));
   const streets=[];
   for(let i=0;i<jobs.length;i+=4){
-    for(const edges of await Promise.all(jobs.slice(i,i+4).map(([x,y])=>tile(z,x,y,drive)))){
+    for(const edges of await Promise.all(jobs.slice(i,i+4).map(([x,y])=>raw||tile(z,x,y,drive)))){
       if(maxTiles>24 && streets.length+edges.length>90000)return fail("complexity");
       for(const [p,q,w,ground,oneWay] of edges){
         const dx=q[0]-p[0],dy=q[1]-p[1],len=dist(p,q);
@@ -141,7 +177,7 @@ async function search(a,b,z,n,scale,d,drive,pad,maxTiles,fail){
   for(const {v,choices,best} of anchors){
     for(const {points,t,pt,off} of choices){
       if(off>Math.min(65/scale,best+12/scale)) continue;
-      const snap=node(pt);
+      const snap=node(t===0?points[0][1].pos:t===1?points[1][1].pos:pt);
       points.push([t,snap]);
       join(v,snap,off*3);
     }

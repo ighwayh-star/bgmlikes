@@ -15,13 +15,20 @@ URL = "https://api.ekispert.jp/v1/json/search/course/extreme"
 Coord = tuple[Annotated[float, Field(ge=20, le=46)], Annotated[float, Field(ge=122, le=154)]]
 
 
+class AccessStop(BaseModel):
+    geo: Coord
+    minutes: int = Field(ge=1, le=60)
+
+
 class Journey(BaseModel):
     origin: Coord
     destination: Coord
     departure: datetime
     sort: Literal["time", "price", "transfer", "ekispert"]
     estimates: bool = False
-    walkLimit: int = Field(default=60, ge=1, le=300)
+    walkLimit: int = Field(default=120, ge=1, le=300)
+    entryStops: list[AccessStop] = Field(default_factory=list, max_length=4)
+    exitStops: list[AccessStop] = Field(default_factory=list, max_length=4)
     expanded: bool = False
     islandBike: bool = False
     air: bool = False

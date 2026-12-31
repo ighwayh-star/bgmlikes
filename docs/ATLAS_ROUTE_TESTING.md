@@ -110,3 +110,25 @@ python -X utf8 tests/browser_atlas_incremental.py
 - [东海汽船](https://www.tokaikisen.co.jp/boarding/searoute/)提供伊豆大岛航程信息。元町港和冈田港都是候选，须确认当日使用的港口。
 - [乘鞍高原至畳平](https://www.alpico.co.jp/traffic/news/1550/)按 2026 年 7–10 月的参考季节过滤山顶接驳。该月度规则未接入其他年度变更、实时天气和临时停运。
 - 全国枢纽索引随交通包在内存中建立。按区域加载公交、优先搜索两端接驳及干线，失败后回退到有搜索上限的完整图。只对已建模的海峡和离岛检查跨海步行，不覆盖日本所有水域。
+
+### 车站接驳和预设对照测试
+
+在本地服务启动后运行。指定旧报告时沿用其样本和日期，批次目录应使用新的名称。
+
+    python tests/atlas_batch.py --baseline route-reports/walk60-all/report.json --site http://127.0.0.1:8793 --workers 3 --out route-reports/paired
+    python tests/atlas_compare.py route-reports/walk60-all/report.json route-reports/paired/report.json
+    python tests/atlas_walk_replay.py route-reports/walk60-all/report.json route-reports/paired/walk.csv
+    node tests/atlas_preset_replay.js
+
+步行复测使用历史缺段中超过 1600 米的最近站接驳，保留进站和出站两个方向。超出 60 分钟理论范围的样本直接记为 distance。start 和 end 表示起点或终点附近无法匹配道路，disconnected 表示没有连通道路。步行段通过并不代表完整行程通过，还需要预留其他步行、等待与换乘时间。
+
+预设对照使用同一份全国铁路图，选取东京 12 个站点中每两个站点的一个方向。关闭与开启扩展搜索各计算一次，不加入纯步行候选。distinct 按各预设的线路、时间、步行、换乘或费用是否不同计数。priced 为成本最低预设能给出数字票价的组数，包括估价。此测试不代表日本全国的票价覆盖率。
+
+### V3 配对回放
+
+    python tests/atlas_batch.py --site http://127.0.0.1:8794 --baseline route-reports/multi-final/report.json --workers 3 --out route-reports/v33-main
+    python tests/atlas_compare.py route-reports/multi-final/report.json route-reports/v33-main/report.json --allow-walk-change
+
+默认拒绝对比步行限制不同的运行。上面的显式选项用于比较版本默认值，报告同时注明两版连续和累计步行上限。若只比较算法，给新版批次传入 --walk 60，并在对照时移除 --allow-walk-change。预设和选点保持不变。测试按页面顺序尝试可用重算动作，记录最终采用的结果。
+
+plan_seconds 从点击规划计到结果出现，包含等待浏览器及数据请求，重试阶段记录累计值。seconds 另含启动地图和准备行程的时间。后台补画路径不计入规划用时。P95 采用向上取整的顺位。历史回放无法排除设备并发、缓存和网络波动。

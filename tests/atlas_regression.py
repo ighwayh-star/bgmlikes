@@ -42,6 +42,12 @@ def snapshot(page):
       const stops=plan.legs.map(l=>({ids:l.a.gateway?["gateway/"+l.a.id]:l.a.items.map(p=>p.key),name:l.a.label,geo:l.a.geo}));
       const legs=plan.legs.filter(l=>l.b).map((l,i)=>({
         start:stops[i],end:stops[i+1],gap:!!l.gap,reason:l.reason||"",
+        continuous:Math.max(0,...(l.route?.steps||[]).reduce((values,s)=>{
+          const last=values.at(-1)||0;
+          values.push(s.mode==="walk"?last+(Date.parse(s.end)-Date.parse(s.start))/60000:0);
+          return values;
+        },[]),l.route?.mode==="walk"?l.route.walk:0),
+        cost:l.route?.cost, alternatives:l.alternatives?.length, waitBefore:l.waitBefore,
         minutes:l.route?.minutes, walk:l.route?.walk, mode:l.route?.mode,
         diagnostic:l.diagnostic,taxiBudget:l.route?.taxiBudget,
         confirm:!!l.confirm,estimated:!!l.route?.estimated,day:l.resumeDay,reference:!!l.reference,
@@ -122,6 +128,8 @@ def run(page, ids, overnight, args, replay_date=None):
         limit = 60
     elif config.get("retry_45"):
         limit = 45
+    if any(l["continuous"] > int(config.get("singleWalk") or limit) for l in legs if not l["gap"]):
+        raise ValueError("Continuous walk exceeds budget")
     if any(l.get("walk",0) > limit for l in legs if l.get("mode")=="transit"):
         raise ValueError("Transit exceeds walking budget")
     if any(not l["gap"] and (l.get("minutes") is None or l.get("mode")=="manual") for l in legs):

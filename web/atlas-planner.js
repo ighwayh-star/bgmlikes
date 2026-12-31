@@ -121,6 +121,14 @@ const planner = (() => {
     return a.cost-b.cost || a.minutes-b.minutes;
   }
 
+  function continuousWalk(steps){
+    let running=0,longest=0;
+    for(const step of steps){
+      running=step.mode==="walk"?running+elapsed(step):0;
+      longest=Math.max(longest,running);
+    }
+    return longest;
+  }
   async function compute(points, cfg, provider, progress=()=>{}) {
     // Anchor a merged stop on the actual scene chosen for departure/arrival.
     const anchors=[cfg.from,cfg.to].map(id=>points.find(p=>p.key===id)).filter(Boolean);
@@ -136,7 +144,7 @@ const planner = (() => {
     if(regional) districts([...new Set([start,...stops,...(end?[end]:[])])]);
     const trials=presets.map(preset=>{
       if(cfg.fixedPath) return {preset,path:cfg.fixedPath};
-      const path=order(stops,start,end,preset,cfg.limit);
+      const path=order(stops,start,end,preset,Math.min(cfg.limit,cfg.singleWalk||Infinity));
       return {preset,path:regional?contiguous(path,end):path};
     });
     // Nearby streets may be separated by a railway or river. Compare adjacent
@@ -233,7 +241,7 @@ const planner = (() => {
             choices.push(...transit.get(token));
           }
           const valid=choices.filter(r=>r.walk<=cfg.limit && (!cfg.singleWalk ||
-            (r.mode==="walk"?r.walk<=cfg.singleWalk:(r.steps||[]).every(s=>s.mode!=="walk" || elapsed(s)<=cfg.singleWalk))));
+            (r.mode==="walk"?r.walk<=cfg.singleWalk:continuousWalk(r.steps||[])<=cfg.singleWalk)));
           const options=(valid.length || cfg.transit || cfg.expanded) ? valid : choices;
           if(options.some(r=>r.mode==="transit" && r.cost==null)) hasUnknownFare=true;
           // At a fixed day's last stop we know the exact deadline. Keep an
@@ -264,11 +272,21 @@ const planner = (() => {
             ({choices,options,r}=independent);
           }
         }
-        if(!cfg.schedule && cfg.multiDay && day<30 && !plan.gaps && reference>day*1440+cfg.begin &&
+        if(!r && cfg.transit && !cfg.schedule && !plan.gaps && !leg.diagnostic?.season &&
+            !leg.diagnostic?.unavailable && reference<day*1440+300 && cfg.finish>300){
+          const at=day*1440+300, later=await compare(at);
+          if(later.r){
+            leg.waitBefore=at-reference;
+            t+=leg.waitBefore;
+            reference=at;
+            ({choices,options,r}=later);
+          }
+        }
+        if(!cfg.schedule && cfg.multiDay && day<30 && !plan.gaps && (reference>day*1440+cfg.begin || !r) &&
           (!r || reference+r.minutes+nextVisit>day*1440+cfg.finish)) {
-          const tomorrow=(day+1)*1440+cfg.begin;
+          const tomorrow=(day+1)*1440+Math.max(cfg.begin,cfg.transit?300:0);
           const later=await compare(tomorrow);
-          if(later.r && (!r || cfg.begin+later.r.minutes+nextVisit<=cfg.finish)) {
+          if(later.r && (!r || tomorrow%1440+later.r.minutes+nextVisit<=cfg.finish)) {
             day++;
             reference=tomorrow;
             leg.resumeDay=day+1;
@@ -359,7 +377,7 @@ const planner = (() => {
       pending.set(task.id,task);
       try{
         if(!walker){
-          walker=new Worker("/atlas-japan/atlas-walk.js?v=4");
+          walker=new Worker("/atlas-japan/atlas-walk.js?v=5");
           walker.onerror=workerFailed;
           walker.onmessageerror=workerFailed;
           walker.onmessage=({data})=>{
@@ -367,22 +385,37 @@ const planner = (() => {
             if(!task)return;
             clearTimeout(task.timer);
             pending.delete(data.id);
+            if(data.unavailable && retryRead(task)){pump();return;}
             Object.assign(task.detail,data.diagnostic);
+            if(data.unavailable)task.detail.transient=true;
             task.resolve(data.result||null);
             pump();
           };
         }
-        task.timer=setTimeout(workerFailed,10000);
+        task.timer=setTimeout(()=>workerFailed(true),10000);
         walker.postMessage({id:task.id,a:task.a,b:task.b,drive:task.drive});
       }catch{workerFailed();return;}
     }
     if(!pending.size && walker)idle=setTimeout(()=>{walker.terminate();walker=null;},45000);
   }
-  function workerFailed(){
-    retryAfter=Date.now()+15000;
+  function retryRead(task){
+    if(task.retried || task.signal?.aborted || task.drive)return false;
+    task.retried=true;
+    waiting.unshift(task);
+    return true;
+  }
+  function workerFailed(timeout=false){
+    const recover=timeout===true && [...pending.values()].some(t=>!t.retried && !t.drive && !t.signal?.aborted);
+    retryAfter=recover?0:Date.now()+15000;
     walker?.terminate();walker=null;
-    for(const task of pending.values()){clearTimeout(task.timer);task.resolve(null);}
+    for(const task of pending.values()){
+      clearTimeout(task.timer);
+      if(recover && retryRead(task))continue;
+      task.detail.transient=true;
+      task.resolve(null);
+    }
     pending.clear();
+    if(recover){pump();return;}
     for(const task of waiting.splice(0))task.resolve(null);
   }
   function street(a,b,signal,drive=false,detail){
@@ -397,7 +430,7 @@ const planner = (() => {
     const entry={signal,detail:{}};
     entry.promise=new Promise(resolve=>waiting.push({id:++serial,a,b,drive,signal,detail:entry.detail,resolve})).then(value=>{
       entry.signal=null;
-      if(!value && streets.get(key)===entry)streets.delete(key);
+      if(!value && !entry.detail.failure && streets.get(key)===entry)streets.delete(key);
       return value;
     });
     if(streets.size>=256)streets.delete(streets.keys().next().value);
@@ -495,18 +528,99 @@ const planner = (() => {
   async function longAccess(a,b,departure,info,bus,signal,cfg,findStreet=street,notes={}) {
     if(!info?.origin || !info.destination || info.season || cfg.limit<45)return [];
     const cap=Math.min(cfg.limit,cfg.singleWalk||60,60);
+    const jst=new Date(Date.parse(departure)+9*3600000);
+    const minute=jst.getUTCHours()*60+jst.getUTCMinutes();
+    if(minute<300 || minute>=1410)return [];
+    function candidates(side){
+      const list=[side.nearest].filter(Boolean);
+      // The ordinary search already boards at all nearby urban stops.
+      if(!side.nearest || side.nearest.meters<=700 || side.nearest.meters>cap*80)return list;
+      for(const station of side.candidates||[]){
+        if(station.meters>cap*80 || station.meters<=700 || list.some(v=>v.name===station.name))continue;
+        list.push(station);
+        if(list.length>=4)break;
+      }
+      return list;
+    }
+    // Give the national graph all verified access costs in one search.
+    // Only coordinates and minutes go to the worker; keep geometry client-side.
+    if(bus?.multiSource && info.origin.candidates && info.destination.candidates){
+      const paths=new Map();
+      async function sideStops(point,side,first){
+        const result=[];
+        for(const [i,station] of candidates(side).entries()){
+          if((!i && station.meters<=1600) || bySea(point,station))continue;
+          const label=(first?"起点":"终点")+"与「"+station.name+"」之间";
+          if(station.meters>cap*80){
+            notes.access=label+"直线距离已达 "+station.meters+" 米，超过 "+cap+" 分钟步行范围";
+            break;
+          }
+          const [from,to]=first?[point,station]:[station,point],detail={};
+          const path=await findStreet(from.geo,to.geo,signal,false,detail);
+          signal.throwIfAborted();
+          if(!path || path.offsets.some(d=>d>65)){
+            notes.access??=label+(detail.transient?"步行数据暂不可用":"未找到连通的步行道路");
+            continue;
+          }
+          const minutes=Math.ceil(path.meters/80);
+          if(minutes>cap){
+            notes.access??=label+"沿路约 "+path.meters+" 米，步行约 "+minutes+" 分钟，超过 "+cap+" 分钟上限";
+            continue;
+          }
+          paths.set(first+":"+station.geo.join(","),path.path);
+          result.push({geo:station.geo,minutes});
+        }
+        return result;
+      }
+      const [entryStops,exitStops]=await Promise.all([sideStops(a,info.origin,true),sideStops(b,info.destination,false)]);
+      if(!paths.size || (info.origin.nearest?.meters>1600 && !entryStops.length) ||
+          (info.destination.nearest?.meters>1600 && !exitStops.length))return [];
+      const routes=await bus(a,b,departure,{entryStops,exitStops});
+      if(!routes.length)notes.access="步行可达候选站，未找到满足步行和换乘条件的后续线路";
+      return routes.map(r=>{
+        const segments=r.segments.map((s,i)=>{
+          const key=i===0?"true:"+s.path.at(-1).join(","):i===r.segments.length-1?"false:"+s.path[0].join(","):"";
+          return paths.has(key)?{...s,path:paths.get(key)}:s;
+        });
+        return {...r,steps:r.steps.map((step,i)=>step.mode==="walk" &&
+          (i===0 && entryStops.length || i===r.steps.length-1 && exitStops.length)?{...step,name:"沿街接驳"}:step),
+          segments,path:segments.flatMap(s=>s.path),longAccess:true};
+      });
+    }
+    const pairs=[];
+    for(const [i,left] of candidates(info.origin).entries())
+      for(const [j,right] of candidates(info.destination).entries())
+        pairs.push({left,right,i,j});
+    const cache=new Map();
+    const lookup=(a,b,...args)=>{
+      const key=[...a,...b].join(",");
+      if(!cache.has(key))cache.set(key,findStreet(a,b,...args));
+      return cache.get(key);
+    };
+    let attempts=0;
+    for(const {left,right,i,j} of pairs.sort((a,b)=>a.i+a.j-b.i-b.j)){
+      if(++attempts>5)break;
+      signal.throwIfAborted();
+      const result=await connectStations(a,b,departure,left,right,bus,signal,cfg,lookup,
+        attempts===1?notes:{},cap,i>0,j>0);
+      if(result.length)return result;
+    }
+    if(notes.access && pairs.length>1)notes.access+="。尝试其他候选站后仍未接通";
+    return [];
+  }
+
+  async function connectStations(a,b,departure,left,right,bus,signal,cfg,findStreet,notes,cap,forceStart,forceEnd) {
     const clock=t=>new Date(Date.parse(departure)+60000*t).toISOString();
     const ends=[];
     let total=0;
-    for(const [point,side,first] of [[a,info.origin,true],[b,info.destination,false]]) {
-      const station=side.nearest;
+    for(const [point,station,first,force] of [[a,left,true,forceStart],[b,right,false,forceEnd]]) {
       if(!station)return [];
       const label=(first?"起点":"终点")+"与「"+station.name+"」之间";
       if(station.meters>cap*80){
         notes.access=label+"直线距离已达 "+station.meters+" 米，超过 "+cap+" 分钟步行范围";
         return [];
       }
-      if(station.meters<=1600){ends.push({stop:point,minutes:0});continue;}
+      if(!force && station.meters<=1600){ends.push({stop:point,minutes:0});continue;}
       if(bySea(point,station))return [];
       const [from,to]=first?[point,station]:[station,point];
       const detail={};
@@ -516,7 +630,7 @@ const planner = (() => {
         const why={start:"步行起点附近未匹配到道路",end:"步行终点附近未匹配到道路",
           tilelimit:"超出路网搜索范围",complexity:"路网过密，达到搜索上限",
           disconnected:"当前步行路网未连通",detour:"沿路绕行距离过长",snap:"未能匹配有效路段"};
-        notes.access=label+"，"+(why[detail.failure]||"未能验证步行路线");
+        notes.access=label+"，"+(detail.transient?"步行数据暂时不可用，请稍后重试":why[detail.failure]||"未能验证步行路线");
         return [];
       }
       const minutes=Math.ceil(path.meters/80);
@@ -605,9 +719,11 @@ const planner = (() => {
           }
         } else if (calls>=48) warnings.add("本次道路查询已达 48 段");
         if (cfg.vehicle!=="WALKING" || d>10000) return null;
-        if (streetCalls++<96 && (!cfg.transit || d<=cfg.limit*80)) {
-          const result=await street(a.geo,b.geo,signal);
+        if (streetCalls++<96 && (!cfg.transit || d<=Math.min(cfg.limit,cfg.singleWalk||Infinity)*80)) {
+          const reason={};
+          const result=await street(a.geo,b.geo,signal,false,reason);
           signal.throwIfAborted();
+          if(!result && reason.independent)return null;
           if(result) {
             const walk=Math.ceil(result.meters/80);
             return {...result,street:true,mode:"walk",minutes:walk,cost:0,walk,changes:0};
@@ -848,9 +964,9 @@ const planner = (() => {
         <label>交通方式<select name="vehicle"><option value="WALKING">步行</option>${localJapan?"":'<option value="BICYCLING">全程骑行</option><option value="DRIVING">全程自驾</option>'}</select></label>
         <label>合并附近场景<select name="radius"><option value="35">35 米内</option><option value="70">70 米内</option><option value="0">不合并</option></select></label>
         <label>每站停留（分钟）<input name="stay" required type="number" min="0" max="240" value="5"></label>
-        <label>每段累计步行（分钟）<input name="limit" required type="number" min="1" max="300" value="60"></label>
+        <label>每段累计步行（分钟）<input name="limit" required type="number" min="1" max="300" value="120"></label>
       </div>
-      <label>单次连续步行上限（分钟）<input name="singleWalk" type="number" min="1" max="300" placeholder="默认同每段累计上限"></label>
+      <label>单次连续步行上限（分钟）<input name="singleWalk" type="number" min="1" max="300" value="60" placeholder="默认同每段累计上限"></label>
       <label class="rp-toggle"><input name="transit" type="checkbox" disabled> 公共交通 <small id="rpService">检查中…</small></label>
       <div id="rpEngine" hidden>
         <label class="rp-toggle" id="rpEstimate"><input name="estimates" type="checkbox" checked> 纳入日本全国铁路、巴士及部分渡轮估算</label>
@@ -1054,7 +1170,7 @@ const planner = (() => {
     for(const leg of p.legs) {
       days[index].stay+=leg.visit;
       if(leg.resumeDay)index=leg.resumeDay-1;
-      days[index].ride+=leg.route?.minutes||0;
+      days[index].ride+=(leg.route?.minutes||0)+(leg.waitBefore||0);
       if(leg.gap)days[index].gaps++;
     }
     return '<div class="rp-day-summary">'+days.map(({ride,stay,gaps},i)=>{
@@ -1103,7 +1219,7 @@ const planner = (() => {
 
   function timeline(p,cfg) {
     const changes=new Map(routeTransfers(p.legs).map(c=>[c.step,c]));
-    return p.legs.map(({a,b,visit,reason,reference,resumeDay,alternatives,diagnostic,confirm,route:r},i)=>{
+    return p.legs.map(({a,b,visit,reason,reference,resumeDay,waitBefore,alternatives,diagnostic,confirm,route:r},i)=>{
       const direction=b && "https://www.google.com/maps/dir/?api=1&origin="+a.geo.join(",")+
         "&destination="+b.geo.join(",")+"&travelmode="+({walk:"walking",bike:"bicycling",drive:"driving"}[r?.mode]||"transit");
       const steps=r?.steps||[];
@@ -1124,7 +1240,7 @@ const planner = (() => {
             const mins=elapsed(s);
             const [label,head]=s.mode==="walk"?["步行"]:(s.name||modeName[s.mode]).split(" · ");
             const wait=s.wait>0?(s.mode==="taxi"?"候车 ":s.mode==="air"?"值机及候机 ":s.mode==="ferry"?"候船及换乘 ":s.mode==="bike"?"取车及换乘 ":"进站及等候 ")+s.wait+" 分":"";
-            const fare=s.continued?"联程":s.fare!=null?(s.combined?"联程 ":"")+"¥"+s.fare:"";
+            const fare=s.continued?"联程":s.fare!=null?(s.fareEstimate?"约 ":"")+(s.combined?"联程 ":"")+"¥"+s.fare:"";
             const change=changes.get(s);
             const transfer=change?`<button class="rp-transfer" data-transfer="${change.num}" ${change.to&&change.from?'title="在地图上查看换乘站"':"disabled"}>
               <strong>换${change.num}</strong><span>${esc(change.exit&&change.exit!==change.name?change.exit+" → "+change.name:change.name)}</span>
@@ -1145,7 +1261,7 @@ const planner = (() => {
         <button data-stop="${i}"><span><b>${esc(a.label)}</b><small>${a.hotel?"过夜点":visit?"停留 "+visit+" 分钟":num==="返"?"返回起点":"不作停留"}</small></span>
         ${src?`<img src="${src}" loading="lazy" alt="">`:""}</button></div>
         ${a.items.length>1 && num!=="返"?`<details class="rp-scenes"><summary>${a.items.length} 个场景</summary>${a.items.map(s=>`<button data-scene="${esc(s.key)}">${esc(s.label)} · ${esc(s.w.title)}</button>`).join("")}</details>`:""}
-        ${resumeDay?`<b class="rp-reference">第 ${resumeDay} 天 · 从此处继续</b>`:""}${info}</div>`;
+        ${waitBefore?`<b class="rp-reference">等待运营时段 ${waitBefore} 分钟</b>`:""}${resumeDay?`<b class="rp-reference">第 ${resumeDay} 天 · 从此处继续</b>`:""}${info}</div>`;
     }).join("");
   }
   function legend(plan) {
@@ -1172,6 +1288,7 @@ const planner = (() => {
     const walkRetry=[30,45,60].find(v=>v>cfg.limit);
     const longer=[30,45,60].filter(v=>v>walkRetry);
     const pending=p.legs.filter(l=>l.confirm).length;
+    if(p.legs.some(l=>l.route?.steps?.some(s=>s.fareEstimate)))issues.push("东京地铁与都营地铁按成人普通票及线路里程估算，实际计费距离、联程和优惠可能不同。");
     if (p.preset==="price" && p.cost!=null && p.hasUnknownFare)
       issues.push("仅比较已知票价，部分候选路线票价未知");
     if (p.preset==="price" && p.cost==null) issues.push("缺少票价，无法确认最低成本");

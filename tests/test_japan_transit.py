@@ -65,3 +65,17 @@ def test_diagnostic_opt_in_and_legacy_empty_result():
     assert not result["routes"]
     assert result["diagnostic"]["origin"]["nearest"]["meters"] > 1600
     assert result["diagnostic"]["destination"]["nearest"]["minutes"] < 5
+
+def test_verified_access_schema():
+    from pydantic import ValidationError
+    from src.atlas_transit import Journey
+
+    stop = dict(geo=[35.68,139.76], minutes=60)
+    query = dict(origin=[35.65,139.76], destination=[35.8,139.75], sort="time",
+                 departure="2026-12-30T09:00:00+09:00", singleWalkLimit=60)
+    journey = Journey(**query, entryStops=[stop]*4, exitStops=[stop])
+    assert journey.walkLimit == 120
+    assert journey.exitStops[0].minutes == 60
+    for bad in [[stop]*5, [dict(stop, minutes=61)], [dict(stop, minutes=0)]]:
+        with pytest.raises(ValidationError):
+            Journey(**query, entryStops=bad)

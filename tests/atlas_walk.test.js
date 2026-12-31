@@ -47,3 +47,37 @@ test("station access reports actual detours and distinguishes missing roads",asy
     assert.match(gapReason({...info,...notes},60,500),reason);
   }
 });
+
+test("independent OSM routes do not require a map archive or connect crossing ways",async()=>{
+  const context=vm.createContext({
+    URL,location:{href:"https://example.org/"},importScripts(){},self:{},
+    pmtiles:{PMTiles:class{}},
+    fetch:async url=>({ok:true,json:async()=>url.includes("index.json")?
+      {regions:[["cross",[34,138,36,140]]]}:{
+        points:[[350000000,1390000000],[350000000,1390200000],[349900000,1390100000],[350100000,1390100000]],
+        ways:[[1,0,1],[1,2,3]]
+      }})
+  });
+  vm.runInContext(src,context);
+  const r=await context.walk([35,139],[35,139.02]);
+  assert.equal(r.source,"osm");
+  assert.ok(r.meters>1800 && r.meters<1850);
+  const detail={};
+  assert.equal(await context.walk([35,139],[35.01,139.01],false,detail),null);
+  assert.equal(detail.failure,"disconnected");
+  assert.equal(detail.independent,true);
+});
+
+test("independent pedestrian packs are indexed, licensed, and connected by valid node references",()=>{
+  const {regions}=require("../web/walk-data/index.json");
+  assert.ok(regions.length>=13);
+  for(const [name] of regions){
+    const {points,ways,license}=require("../web/walk-data/"+name+".json");
+    assert.match(license,/OpenStreetMap.*ODbL/);
+    assert.ok(ways.length>0);
+    for(const [weight,...ids] of ways){
+      assert.ok(weight>=1 && ids.length>=2);
+      assert.ok(ids.every(i=>Number.isInteger(i) && points[i]));
+    }
+  }
+});

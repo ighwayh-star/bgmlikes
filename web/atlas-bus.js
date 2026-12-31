@@ -4,9 +4,9 @@
 function busNetwork(feed) {
   const feeds=feed.schema===2 ? feed.feeds : [feed];
   if (feeds.some(f=>f.schema===3)) {
-    if (typeof module!=="undefined") return require("./atlas-kanto.js")(feeds);
-    importScripts("/atlas-kanto.js?v=14");
-    return self.kantoNetwork(feeds);
+    if (typeof module!=="undefined") return require("./atlas-kanto.js")(feeds,require("./walk-data/transfers.json").links);
+    importScripts("/atlas-kanto.js?v=16");
+    return self.kantoNetwork(feeds,self.footpaths);
   }
   const stops=[],zones=[];
   for (const f of feeds) {
@@ -104,14 +104,14 @@ function busNetwork(feed) {
     list.push(label);
     return true;
   }
-  return function query({origin,destination,departure,estimates=false,walkLimit=60,expanded=false}) {
+  return function query({origin,destination,departure,estimates=false,walkLimit=120,singleWalkLimit=null,expanded=false}) {
     const instant=new Date(Date.parse(departure)+9*3600000);
     const date=instant.toISOString().slice(0,10);
     const days=new Map(feeds.map(f=>[f,(Date.parse(date)-Date.parse(f.start))/86400000]));
     const begin=instant.getUTCHours()*60+instant.getUTCMinutes();
     const clock=t=>new Date(Date.parse(date)+t*60000).toISOString().slice(0,19)+"+09:00";
     const limit=expanded?walkLimit:Infinity;
-    const range=expanded?Math.min(limit*64,metres(origin,destination)>3500?1600:1000):650;
+    const range=expanded?Math.min((singleWalkLimit||limit)*64,limit*64,metres(origin,destination)>3500?1600:1000):650;
     const access=stops.map(s=>metres(s,origin)), exit=stops.map(s=>metres(s,destination));
     if (!access.some(d=>d<=range) || !exit.some(d=>d<=range)) return [];
     let ready=access.map((d,i)=>d<=range?[{time:begin+walk(d)+(rail[i]?3:1),walk:walk(d),cost:0,rides:[]}]:[]);
@@ -155,7 +155,7 @@ function busNetwork(feed) {
               if (round===2 || !insert(alighted[stop],{time:arrive,walk:label.walk,cost,rides,estimate,
                   zone:subway(stop)?zone:null})) continue;
               for (const [target,minutes] of transfers[stop]) {
-                if (label.walk+minutes>limit || !board[target].length) continue;
+                if (minutes>(singleWalkLimit||limit) || label.walk+minutes>limit || !board[target].length) continue;
                 const linked=through(stop,target);
                 const buffer=rail[stop]||rail[target]?5:2;
                 insert(next[target],{time:arrive+minutes+buffer,walk:label.walk+minutes,rides,estimate,
@@ -211,11 +211,14 @@ if (typeof module!=="undefined") {
   }
 } else {
   let query;
-  self.onmessage=({data})=>{
+  self.onmessage=async({data})=>{
     if (data.packs?.length) {
       const decode=buffer=>JSON.parse(new TextDecoder().decode(buffer));
       const pack=decode(data.packs[0]);
       for(const buffer of data.packs.slice(1)) pack.feeds.push(decode(buffer));
+      if(pack.feeds.some(f=>f.id==="japanrail") && !self.footpaths){
+        try{self.footpaths=(await (await fetch("/atlas-walk-data/transfers.json?v=1")).json()).links;}catch{}
+      }
       query=busNetwork(pack);
     }
     self.postMessage(query(data.query));

@@ -244,6 +244,15 @@ def register_map(app, path, session, blocked):
             response.headers["Cache-Control"] = "public, max-age=604800, immutable"
         return response
 
+    @app.get("/atlas-walk-data/{name}")
+    def walk_graph(name: str, request: Request):
+        if not re.fullmatch(r"[a-z0-9-]+[.]json", name):
+            raise HTTPException(404)
+        path = WEB / "walk-data" / name
+        if not path.is_file():
+            raise HTTPException(404)
+        return atlas_asset(request, path)
+
     @app.get("/atlas-japan/{name}")
     def japan_asset(name: str, request: Request):
         if name in {"atlas-japan.js", "style.js", "atlas-walk.js", "vector-reader.js", "summer-rail.js"}:
